@@ -39,11 +39,17 @@
     toast._t = setTimeout(function () { t.classList.remove('show'); }, 2300);
   }
 
-  function openModal(html) {
+  function openModal(html, opts) {
+    var box = $('#modal');
+    box.classList.toggle('is-sheet', !!(opts && opts.sheet));
     $('#modal-body').innerHTML = html;
-    $('#modal').hidden = false;
+    box.hidden = false;
   }
-  function closeModal() { $('#modal').hidden = true; }
+  function closeModal() {
+    var box = $('#modal');
+    box.hidden = true;
+    box.classList.remove('is-sheet');
+  }
 
   $('#modal').addEventListener('click', function (e) {
     if (e.target.closest('[data-close]')) closeModal();
@@ -75,22 +81,99 @@
        '투자로 메워야 할 월 현금흐름'만 목표 자산으로 잡는다
      - 목표 자산: 4% 인출 룰 = 투자 충당 필요 월액 × 12 × 25 (오늘 가치 기준)
      - 물가 반영 ON: 명목 수익률을 물가 2.5%로 나눠 실질 수익률로 계산
-     - 물가 반영 OFF: 물가를 무시하고 명목 수익률을 그대로 사용
+     - 금액은 슬라이더 없이 숫자 직접 입력(모바일 숫자 키패드) + 범위 검증
      ========================================================= */
   var INFL = 0.025;
   var MAX_MONTHS = 60 * 12;
+  var MAN = 10000;                       /* 입력 단위 = 만원 */
+
+  /* 입력 필드 정의 — 단위: 만원 */
   var LEVER = {
-    living: { min: 2000000, max: 8000000, step: 500000 },
-    asset: { min: 0, max: 1000000000, step: 5000000 },
-    monthly: { min: 200000, max: 5000000, step: 100000 },
-    pension: { min: 0, max: 4000000, step: 100000 },
-    housing: { min: 500000, max: 3000000, step: 100000 }
+    living: { min: 50, max: 3000, step: 50, def: 400 },
+    asset: { min: 0, max: 1000000, step: 500, def: 5000 },
+    monthly: { min: 0, max: 5000, step: 10, def: 100 },
+    pension: { min: 0, max: 1500, step: 10, def: 150 },
+    housing: { min: 0, max: 1500, step: 10, def: 100 }
   };
+  var FIELD_IDS = {
+    living: 'f-living', asset: 'f-asset', monthly: 'f-monthly',
+    pension: 'f-pension', housing: 'f-housing-amt'
+  };
+  var MSG_IDS = {
+    living: 'f-living-msg', asset: 'f-asset-msg', monthly: 'f-monthly-msg',
+    pension: 'f-pension-msg', housing: 'f-housing-msg'
+  };
+  var FIELD_OF = {};
+  Object.keys(FIELD_IDS).forEach(function (k) { FIELD_OF[FIELD_IDS[k]] = k; });
+  var FIELD_ORDER = ['living', 'asset', 'monthly', 'pension', 'housing'];
 
   var F = {
     living: 4000000, asset: 50000000, monthly: 1000000, rate: 7, infl: true,
     pension: 1500000, housingOn: false, housing: 1000000
   };
+
+  /* ? 도움말 — 화면 설명 문장을 여기로 모은다 */
+  var HELP = {
+    living: {
+      title: '목표 생활비',
+      body: '오늘 물가(현재가치) 기준으로 입력하세요. 아래 \'물가 2.5% 반영\'이 켜져 있으면 물가 상승분을 감안한 실질 수익률로 계산해 은퇴 시점 구매력을 유지합니다.'
+    },
+    target: {
+      title: '4% 룰 · 목표 자산',
+      body: '연 부족분 × 25배(연 4% 인출) 기준과 연금 차감 원리.\n\n생활비에서 연금이 채우는 몫을 먼저 빼고, 남은 금액만 4% 인출 룰로 나눠 목표 자산을 잡습니다. 예: 월 250만원 부족 → 연 3,000만원 × 25 = 7억 5,000만원.'
+    },
+    pension: {
+      title: '연금 · 주택연금',
+      body: '국민·주택연금은 보통 60~65세 개시이므로 조기 은퇴 시 개시 전 공백기(브리지) 자금이 별도로 필요할 수 있음.\n\n주택연금 수령액은 주택가격 약 4~5억 기준 월 100만원 수준(55~60세 이후)을 참고값으로 넣어 두었습니다.'
+    },
+    rank: {
+      title: '상위 % 비교 기준',
+      body: '2025 국가데이터처 가계금융복지조사(가구 순자산 10분위) 및 2025 KB골든라이프 보고서 기반 비교이며, 추후 실제 사용자 설정값 기반 실시간 랭킹으로 확장될 예정입니다.\n\n가구 순자산(부동산 포함) 기준이라 투자 자산만 넣으면 실제보다 보수적으로(더 낮게) 나옵니다.'
+    }
+  };
+
+  /* 추후 실제 유저 랭킹 API로 교체할 자리 — lookup() 하나만 갈아 끼우면 된다 */
+  var RANK_BENCHMARK = {
+    asOf: '2025.3월 말',
+    source: '2025 가계금융복지조사(가구 순자산 10분위) · 2025 KB골든라이프 보고서',
+    /* 가구 순자산 10분위 경계 — 단위: 만원. topPct = 이 금액 이상인 가구의 상위 구간 */
+    bands: [
+      { topPct: 90, asset: 1210 },
+      { topPct: 80, asset: 5108 },
+      { topPct: 70, asset: 10296 },
+      { topPct: 60, asset: 16472 },
+      { topPct: 50, asset: 23860 },
+      { topPct: 40, asset: 33050 },
+      { topPct: 30, asset: 46180 },
+      { topPct: 20, asset: 69380 },
+      { topPct: 10, asset: 110020 }
+    ],
+    /* 2025 KB골든라이프 보고서 — 한국인 노후 월 생활비(만원) */
+    kb: { raised: 230, min: 248, proper: 350 },
+    topNote: '금융자산 10억원 이상 가구는 약 1% 수준(KB 부자보고서 참고)',
+    /* 자산(원) → 상위 % 라벨. 10분위 경계 사이는 선형 보간 */
+    lookup: function (assetWon) {
+      var v = Math.max(0, assetWon) / MAN;
+      var b = this.bands;
+      var last = b[b.length - 1];
+      if (v >= last.asset) return { topPct: 10, capped: true, label: '상위 10% 이내' };
+      if (v < b[0].asset) return { topPct: 100, capped: false, label: '상위 90% 밖' };
+      for (var i = 0; i < b.length - 1; i++) {
+        var lo = b[i], hi = b[i + 1];
+        if (v >= lo.asset && v < hi.asset) {
+          var pct = lo.topPct + (v - lo.asset) / (hi.asset - lo.asset) * (hi.topPct - lo.topPct);
+          return { topPct: pct, capped: false, label: '상위 ' + rankText(pct) + '%' };
+        }
+      }
+      return { topPct: 10, capped: true, label: '상위 10% 이내' };
+    }
+  };
+
+  /* 37.5 → '37.5', 18.2 → '18', 9.24 → '9.2' */
+  function rankText(pct) {
+    if (pct < 10) return pct.toFixed(1).replace(/\.0$/, '');
+    return String(Math.round(pct));
+  }
 
   function fCfg(o) {
     var c = {
@@ -157,22 +240,85 @@
     return man.toLocaleString('ko-KR') + '만원';
   }
 
-  function fSetSlider(el, v) {
-    var min = Number(el.min), max = Number(el.max);
-    el.value = String(v);
-    var pct = max > min ? ((v - min) / (max - min)) * 100 : 0;
-    el.style.setProperty('--p', clamp(pct, 0, 100).toFixed(1) + '%');
+  /* 37.5% 처럼 한 자리 소수만 (37.0% → 37%) */
+  function pctText(v) {
+    return v.toFixed(1).replace(/\.0$/, '');
   }
 
-  function fSyncInputs() {
-    fSetSlider($('#f-living'), F.living);
-    fSetSlider($('#f-asset'), F.asset);
-    fSetSlider($('#f-monthly'), F.monthly);
-    fSetSlider($('#f-pension'), F.pension);
-    $('#f-living-val').textContent = '월 ' + won(F.living);
-    $('#f-asset-val').textContent = wonK(F.asset);
-    $('#f-monthly-val').textContent = won(F.monthly);
-    $('#f-pension-val').textContent = F.pension > 0 ? '월 ' + won(F.pension) : '없음';
+  /* ---------------- 금액 입력 필드 (만원) ---------------- */
+  function fMan(v) { return Math.round(v).toLocaleString('ko-KR'); }
+
+  function fMsg(key, text, cls) {
+    var el = document.getElementById(MSG_IDS[key]);
+    var input = document.getElementById(FIELD_IDS[key]);
+    var box = input ? input.closest('.numfield') : null;
+    if (box) box.classList.toggle('is-error', !!cls && cls === 'is-error');
+    if (!el) return;
+    if (!text) {
+      el.hidden = true;
+      el.textContent = '';
+      el.className = 'lever-msg';
+      return;
+    }
+    el.hidden = false;
+    el.textContent = text;
+    el.className = 'lever-msg ' + (cls || '');
+  }
+
+  function fClearMsgs() {
+    FIELD_ORDER.forEach(function (k) { fMsg(k, '', ''); });
+  }
+
+  function fRangeText(cfg) {
+    return fMan(cfg.min) + '만원 ~ ' + fMan(cfg.max) + '만원 사이로 입력해 주세요';
+  }
+
+  /* 입력 중: 숫자만 남기고, 확실히 큰 값은 바로 안내. 작은 값은 blur에서 보정 */
+  function fFieldInput(el, key) {
+    var cfg = LEVER[key];
+    var raw = el.value.replace(/[^0-9]/g, '');
+    if (raw !== el.value) el.value = raw;
+    if (raw === '') { fMsg(key, '', ''); return; }      /* 빈 값은 blur에서 처리 */
+    var v = Number(raw);
+    if (v > cfg.max) { fMsg(key, fRangeText(cfg), 'is-error'); return; }
+    if (v < cfg.min) { fMsg(key, '', ''); return; }      /* 타이핑 도중일 수 있다 */
+    fMsg(key, '', '');
+    F[key] = v * MAN;
+    fRender();
+  }
+
+  /* 입력 끝: 범위 보정 + 안내 */
+  function fFieldCommit(el, key) {
+    var cfg = LEVER[key];
+    var raw = el.value.replace(/[^0-9]/g, '');
+    if (raw === '') {
+      var back = F[key] / MAN;
+      el.value = fMan(back);
+      fMsg(key, '값이 비어 있어 ' + wonK(back * MAN) + '으로 되돌렸어요', 'is-warn');
+      fRender();
+      return;
+    }
+    var v = Number(raw);
+    if (v < cfg.min || v > cfg.max) {
+      var fix = clamp(v, cfg.min, cfg.max);
+      el.value = fMan(fix);
+      F[key] = fix * MAN;
+      fMsg(key, '범위를 벗어나 ' + wonK(fix * MAN) + '으로 맞췄어요', 'is-warn');
+      fRender();
+      return;
+    }
+    el.value = fMan(v);
+    F[key] = v * MAN;
+    fMsg(key, '', '');
+    fRender();
+  }
+
+  function fSyncFields() {
+    FIELD_ORDER.forEach(function (key) {
+      var el = document.getElementById(FIELD_IDS[key]);
+      if (el && document.activeElement !== el) el.value = fMan(F[key] / MAN);
+    });
+
     $$('#f-presets .preset').forEach(function (b) {
       b.classList.toggle('is-active', Number(b.dataset.rate) === F.rate);
     });
@@ -187,22 +333,10 @@
     hb.setAttribute('aria-checked', F.housingOn ? 'true' : 'false');
     $('#f-housing-state').textContent = F.housingOn ? '켜짐' : '꺼짐';
     $('#f-housing-body').hidden = !F.housingOn;
-    $('#f-housing-desc').textContent = F.housingOn
-      ? '주택연금으로 받는 돈만큼 투자로 메울 생활비가 줄어요.'
-      : '집을 담보로 매달 연금을 받는 제도예요. 켜면 목표 자산이 줄어요.';
-    if (F.housingOn) {
-      fSetSlider($('#f-housing-amt'), F.housing);
-      $('#f-housing-val').textContent = '월 ' + won(F.housing);
-    }
-  }
-
-  /* 37.5% 처럼 한 자리 소수만 (37.0% → 37%) */
-  function pctText(v) {
-    return v.toFixed(1).replace(/\.0$/, '');
   }
 
   function fRender() {
-    fSyncInputs();
+    fSyncFields();
     var c = fCfg();
     var p = fParams(c);
     var months = fMonths(c, p);
@@ -225,34 +359,30 @@
       ? '연금으로 전액 충당'
       : done ? '목표 달성 상태' : wonK(p.target - c.asset) + ' 남음';
 
-    /* 연금 반영 배지 + 계산 한 줄 */
+    /* 연금 반영 배지 — 차감 계산을 배지 두 줄로 합쳤다 */
     var badge = $('#f-pension-badge');
     badge.className = 'fh-badge' + (covered ? ' is-covered' : '');
     if (covered) {
       badge.innerHTML = '<b>연금만으로 생활비 충족! 🎉</b>' +
         '<span>연금 월 ' + won(p.pension) + ' ≥ 생활비 ' + won(c.living) + ' · 투자 자산은 여유분이에요</span>';
     } else if (p.pension > 0) {
-      badge.innerHTML = '<b>연금 덕분에 목표 자산이 ' + wonK(saved) + ' 줄었어요</b>' +
-        '<span>월 생활비 ' + won(c.living) + ' 중 ' + won(p.pension) + ' (' + pctText(coverPct) + '%)을 연금이 채워요</span>';
+      badge.innerHTML = '<b>연금 덕분에 목표가 ' + wonK(saved) + ' 줄었어요</b>' +
+        '<span>생활비 ' + won(c.living) + ' − 연금 ' + won(p.pension) + ' = 월 ' + won(p.need) + ' 부족 · 연금이 ' + pctText(coverPct) + '% 충당</span>';
     } else {
       badge.innerHTML = '<b>연금을 넣으면 목표가 줄어요</b>' +
         '<span>국민·개인연금 수령액을 올려 보세요</span>';
     }
-    $('#f-need').innerHTML = covered
-      ? '생활비 ' + won(c.living) + ' ≤ 연금 ' + won(p.pension) + ' → <b>투자로 메울 금액 0원</b>'
-      : '생활비 ' + won(c.living) + ' − 연금 ' + won(p.pension) + ' = <b>투자로 메울 월 ' + won(p.need) + '</b>';
 
     /* 은퇴 무렵 명목 금액 */
     var tsub = $('#f-target-sub');
     if (covered) {
-      tsub.textContent = '투자로 메울 생활비가 없어 목표 자산이 0원이에요';
+      tsub.textContent = '투자로 메울 금액이 없어 목표는 0원이에요';
     } else if (c.infl && reach && months > 0) {
-      tsub.textContent = '은퇴 무렵 명목으로는 약 ' + wonK(p.target * Math.pow(1 + INFL, months / 12)) +
-        ' (물가 연 ' + (INFL * 100).toFixed(1) + '% 반영)';
+      tsub.textContent = '은퇴 무렵 명목 약 ' + wonK(p.target * Math.pow(1 + INFL, months / 12)) + ' · 오늘 가치 기준';
     } else if (c.infl) {
-      tsub.textContent = '물가 연 ' + (INFL * 100).toFixed(1) + '%를 뺀 실질 수익률로 계산해요';
+      tsub.textContent = '물가 연 2.5%를 뺀 실질 수익률로 계산 · 오늘 가치';
     } else {
-      tsub.textContent = '물가를 계산에서 빼고 오늘 금액 그대로 목표로 잡았어요';
+      tsub.textContent = '물가를 빼고 오늘 금액 그대로';
     }
 
     /* 예상 달성 기간 */
@@ -274,30 +404,99 @@
     } else {
       per.textContent = '약 ' + fSpan(months) + ' 후';
       perSub.textContent = (DATA.baseYear + Math.round(months / 12)) + '년경 · ' +
-        (c.infl ? '실질' : '명목') + ' 수익률 연 ' + (p.annual * 100).toFixed(1) + '% 가정';
+        (c.infl ? '실질' : '명목') + ' 연 ' + (p.annual * 100).toFixed(1) + '% 가정';
     }
 
-    /* 수익률 설명 */
+    /* 수익률 한 줄 */
     var note = $('#f-rate-note');
     if (c.infl) {
-      note.innerHTML = '<b>연 ' + (p.nominal * 100).toFixed(0) + '%</b>에서 물가 ' + (INFL * 100).toFixed(1) +
-        '%를 빼면 <b>실질 수익률 연 ' + (p.annual * 100).toFixed(1) + '%</b>. 목표 자산과 자산 모두 <b>오늘 가치</b>로 계산해요.';
+      note.innerHTML = '실질 수익률 <b>연 ' + (p.annual * 100).toFixed(1) + '%</b> · 물가 2.5% 반영';
     } else {
-      note.innerHTML = '물가를 빼지 않고 <b>연 ' + (p.nominal * 100).toFixed(0) + '%</b>를 그대로 써요. 물가가 오르는 만큼 목표가 커지는 걸 무시해서 <b>기간이 짧게</b> 보여요.';
+      note.innerHTML = '명목 <b>연 ' + (p.nominal * 100).toFixed(0) + '%</b> 그대로 · 기간이 짧게 보여요';
     }
 
     fChart(c, p, months, reach && !done);
+    fRank(c, p);
     fWhatIf(c, p, months, reach && !done);
+  }
+
+  /* ---------------- 한국인 노후 비교 ---------------- */
+  function fLivingVerdict(living, kb) {
+    var dProper = living - kb.proper;
+    if (dProper > 0) return '적정생활비(월 ' + won(kb.proper * MAN) + ')보다 월 <b>' + won(dProper * MAN) + '</b> 높아요';
+    if (dProper < 0) {
+      var dMin = living - kb.min;
+      if (dMin > 0) return '적정생활비보다 월 <b>' + won(-dProper * MAN) + '</b> 낮고, 최소생활비보다 <b>' + won(dMin * MAN) + '</b> 높아요';
+      if (dMin === 0) return '최소생활비와 <b>같아요</b>';
+      return '최소생활비(월 ' + won(kb.min * MAN) + ')보다 월 <b>' + won(-dMin * MAN) + '</b> 낮아요';
+    }
+    return '한국인 적정생활비와 <b>같아요</b>';
+  }
+
+  function fRank(c, p) {
+    var box = $('#f-rank');
+    if (!box) return;
+    var kb = RANK_BENCHMARK.kb;
+    var living = c.living / MAN;
+    var rows = [
+      { name: '평균 조달', v: kb.raised },
+      { name: '최소 생활비', v: kb.min },
+      { name: '적정 생활비', v: kb.proper },
+      { name: '내 목표', v: living, mine: true }
+    ];
+    var scale = Math.max(living, kb.proper, kb.raised, kb.min, 1) * 1.08;
+    var bars = rows.map(function (r) {
+      var w = clamp((r.v / scale) * 100, 0, 100);
+      if (r.v > 0) w = Math.max(w, 2);
+      return '<div class="rl' + (r.mine ? ' is-mine' : '') + '">' +
+        '<div class="rl-top"><span>' + r.name + '</span><b>월 ' + won(r.v * MAN) + '</b></div>' +
+        '<div class="rl-track"><i style="width:' + w.toFixed(1) + '%"></i></div>' +
+        '</div>';
+    }).join('');
+
+    var covered = p.need <= 0;
+    var now = RANK_BENCHMARK.lookup(c.asset);
+    var goalAsset = covered ? c.asset : Math.max(p.target, c.asset);
+    var goal = RANK_BENCHMARK.lookup(goalAsset);
+    var goalCell = covered
+      ? '<b id="f-rank-goal">연금이 100% 충당</b><em id="f-rank-goal-asset">목표 0원</em>'
+      : '<b id="f-rank-goal">' + goal.label + '</b><em id="f-rank-goal-asset">' + wonK(goalAsset) + '</em>';
+
+    var note;
+    if (covered) {
+      note = '연금이 생활비를 모두 채워 투자 목표가 0원이에요 · 지금 자산 순위만 표시해요';
+    } else if (now.capped || goal.capped) {
+      note = '11억 20만원 이상은 <b>상위 10% 이내</b> · ' + RANK_BENCHMARK.topNote;
+    } else {
+      note = '가구 순자산(부동산 포함) 기준이라 투자 자산만 넣으면 보수적으로 나와요';
+    }
+
+    box.innerHTML =
+      '<div class="rk-sec">' +
+      '<div class="rk-h">목표 생활비 위치</div>' +
+      bars +
+      '<p class="rk-verdict">' + fLivingVerdict(living, kb) + '</p>' +
+      '</div>' +
+      '<div class="rk-sec">' +
+      '<div class="rk-h">투자 자산 순위</div>' +
+      '<div class="rk-pair">' +
+      '<div class="rk-chip"><span>지금</span><b id="f-rank-now">' + now.label + '</b><em id="f-rank-now-asset">' + wonK(c.asset) + '</em></div>' +
+      '<span class="rk-arrow" aria-hidden="true">→</span>' +
+      '<div class="rk-chip is-goal"><span>' + (covered ? '연금 포함' : '목표 달성') + '</span>' + goalCell + '</div>' +
+      '</div>' +
+      '<p class="rk-note">' + note + '</p>' +
+      '</div>';
+    $('#f-rank-src').textContent = RANK_BENCHMARK.source;
   }
 
   /* 연도별 성장 라인 + 목표 점선 + 교차점 */
   function fChart(c, p, months, showCross) {
     var svg = $('#f-chart');
     var W = 320, H = 150, L = 7, R = 9, TOP = 26, BOT = 116;
+    var target = p.target;
     var yrs = showCross ? months / 12 : (isFinite(months) ? Math.min(months / 12, MAX_MONTHS / 12) : MAX_MONTHS / 12);
     var horizon = clamp(Math.ceil((yrs + 3) / 5) * 5, 5, 50);
     if (target <= 0) horizon = Math.max(horizon, 10);   /* 연금만으로 충족: 너무 짧은 축을 피한다 */
-    var target = p.target;
     var endVal = fFuture(horizon * 12, c, p);
     var farTarget = target > endVal * 1.3;
     var hi = farTarget ? endVal * 1.18 : Math.max(target, endVal) * 1.08;
@@ -356,10 +555,13 @@
   function fWhatIf(c, p, months, baseOk) {
     var items = [];
     var covered = p.need <= 0;
+    var LIV_MAX = LEVER.living.max * MAN;
+    var LIV_MIN = LEVER.living.min * MAN;
+    var MON_MAX = LEVER.monthly.max * MAN;
 
     /* 이미 달성(또는 연금만으로 충족): 생활비를 올려도 되는지 확인하는 방향으로 바꿔 보여준다 */
     if (c.asset >= p.target) {
-      var lUp = Math.min(LEVER.living.max, c.living + 500000);
+      var lUp = Math.min(LIV_MAX, c.living + 500000);
       var dUp = lUp - c.living;
       var cUp = fCfg({ living: lUp });
       var pUp = fParams(cUp);
@@ -385,7 +587,7 @@
     }
 
     /* ① 매달 투자금 +30만원 */
-    var mAdd = Math.min(LEVER.monthly.max, c.monthly + 300000);
+    var mAdd = Math.min(MON_MAX, c.monthly + 300000);
     var dAdd = mAdd - c.monthly;
     items.push({
       key: 'monthly', ico: '💰', value: mAdd,
@@ -405,7 +607,7 @@
     });
 
     /* ③ 목표 생활비 -50만원 (연금은 그대로, 목표 재계산) */
-    var lNew = Math.max(LEVER.living.min, c.living - 500000);
+    var lNew = Math.max(LIV_MIN, c.living - 500000);
     var dLive = c.living - lNew;
     var c3 = fCfg({ living: lNew });
     var p3 = fParams(c3);
@@ -458,62 +660,90 @@
     }).join('');
   }
 
-  /* 레버 조작 */
+  /* 레버 조작 (값은 원 단위) */
   function fApply(key, value) {
     var v = Number(value);
     if (!isFinite(v)) return;
-    if (key === 'living') F.living = clamp(v, LEVER.living.min, LEVER.living.max);
-    else if (key === 'asset') F.asset = clamp(v, LEVER.asset.min, LEVER.asset.max);
-    else if (key === 'monthly') F.monthly = clamp(v, LEVER.monthly.min, LEVER.monthly.max);
+    fClearMsgs();
+    if (key === 'living') F.living = clamp(v, LEVER.living.min * MAN, LEVER.living.max * MAN);
+    else if (key === 'asset') F.asset = clamp(v, LEVER.asset.min * MAN, LEVER.asset.max * MAN);
+    else if (key === 'monthly') F.monthly = clamp(v, LEVER.monthly.min * MAN, LEVER.monthly.max * MAN);
     else if (key === 'rate') F.rate = clamp(v, 1, 10);
-    else if (key === 'pension') F.pension = clamp(v, LEVER.pension.min, LEVER.pension.max);
+    else if (key === 'pension') F.pension = clamp(v, LEVER.pension.min * MAN, LEVER.pension.max * MAN);
     else if (key === 'housing') {
-      if (v >= LEVER.housing.min) F.housing = clamp(v, LEVER.housing.min, LEVER.housing.max);
+      if (v >= LEVER.housing.min * MAN) F.housing = clamp(v, LEVER.housing.min * MAN, LEVER.housing.max * MAN);
       F.housingOn = true;
     } else return;
     fRender();
   }
 
-  var F_LEVERS = {
-    living: function () { return F.living; },
-    asset: function () { return F.asset; },
-    monthly: function () { return F.monthly; },
-    pension: function () { return F.pension; },
-    housing: function () { return F.housing; }
-  };
-
-  function fLeverInput(e) {
-    var el = e.target;
-    var map = { 'f-living': 'living', 'f-asset': 'asset', 'f-monthly': 'monthly', 'f-pension': 'pension', 'f-housing-amt': 'housing' };
-    var key = map[el.id];
-    if (!key) return;
-    F[key] = Number(el.value);
+  function fLeverStep(b) {
+    var key = b.dataset.lever;
+    if (!LEVER[key]) return;
+    var cfg = LEVER[key];
+    var dir = Number(b.dataset.dir);
+    var cur = F[key] / MAN;
+    var next = clamp(cur + dir * cfg.step, cfg.min, cfg.max);
+    if (next === cur) {
+      fMsg(key, (dir > 0 ? '최대' : '최소') + ' ' + fMan(cfg[dir > 0 ? 'max' : 'min']) + '만원이에요', 'is-warn');
+      return;
+    }
+    fMsg(key, '', '');
+    F[key] = next * MAN;
     fRender();
   }
 
-  function fLeverStep(e) {
-    var b = e.target.closest('.step');
-    if (!b) return;
-    var key = b.dataset.lever;
-    if (!F_LEVERS[key]) return;
-    var dir = Number(b.dataset.dir);
-    fApply(key, F_LEVERS[key]() + dir * LEVER[key].step);
-  }
-
-  $('.lever-card').addEventListener('input', fLeverInput);
-  $('.lever-card').addEventListener('click', fLeverStep);
-  $('.housing-card').addEventListener('input', fLeverInput);
-  $('.housing-card').addEventListener('click', function (e) {
-    if (e.target.closest('#f-housing')) return;   /* 토글은 아래에서 처리 */
-    fLeverStep(e);
-  });
-
-  $('#f-housing').addEventListener('click', function () {
+  function fToggleHousing() {
     F.housingOn = !F.housingOn;
     fRender();
     toast(F.housingOn
       ? '주택연금 월 ' + won(F.housing) + '을 반영했어요'
       : '주택연금을 계산에서 뺐어요');
+  }
+
+  /* ? 도움말 바텀시트 */
+  function openHelp(key) {
+    var h = HELP[key];
+    if (!h) return;
+    openModal(
+      '<div class="sheet-grab" aria-hidden="true"></div>' +
+      '<h3>' + h.title + '</h3>' +
+      h.body.split('\n\n').map(function (t) { return '<p>' + t + '</p>'; }).join('') +
+      '<button class="btn btn-ghost" data-close="1" type="button">닫기</button>',
+      { sheet: true }
+    );
+  }
+
+  var FREE = $('#tab-free');
+
+  FREE.addEventListener('input', function (e) {
+    var el = e.target;
+    if (!el.classList || !el.classList.contains('num')) return;
+    var key = FIELD_OF[el.id];
+    if (key) fFieldInput(el, key);
+  });
+
+  FREE.addEventListener('focusout', function (e) {
+    var el = e.target;
+    if (!el.classList || !el.classList.contains('num')) return;
+    var key = FIELD_OF[el.id];
+    if (key) fFieldCommit(el, key);
+  });
+
+  FREE.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    var el = e.target;
+    if (!el.classList || !el.classList.contains('num')) return;
+    e.preventDefault();
+    el.blur();
+  });
+
+  FREE.addEventListener('click', function (e) {
+    var help = e.target.closest('[data-help]');
+    if (help) { openHelp(help.dataset.help); return; }
+    var step = e.target.closest('.step');
+    if (step) { fLeverStep(step); return; }
+    if (e.target.closest('#f-housing')) { fToggleHousing(); return; }
   });
 
   $('#f-presets').addEventListener('click', function (e) {

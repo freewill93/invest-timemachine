@@ -33,17 +33,17 @@
     <!-- ============ 탭 1 : 경제적 자유 설계 (메인) ============ -->
     <section class="mode is-active" id="tab-free">
       <h2 class="section-title">경제적 자유까지<br>얼마나 남았을까?</h2>
-      <p class="section-desc">은퇴 후 월 생활비 중 <b>국민·개인연금과 주택연금</b>이 채워 주는 몫을 빼고, 남은 금액만 <b>4% 인출 룰</b>로 계산해요. 아래 레버를 움직여 달성 시점을 앞당겨 보세요.</p>
+      <p class="section-desc">연금이 채우는 몫을 빼고 <b>4% 룰</b>로 계산해요.</p>
 
       <div class="card free-hero">
         <div class="fh-top">
           <span class="fh-lbl">필요 목표 자산</span>
-          <span class="fh-rule">4% 룰 · 투자 충당분 ×25</span>
+          <button class="help" type="button" data-help="target" aria-label="목표 자산 계산 방법 보기">?</button>
+          <span class="fh-rule">4% 룰</span>
         </div>
         <div class="fh-target" id="f-target">7억 5,000만원</div>
         <div class="fh-target-sub" id="f-target-sub"></div>
         <div class="fh-badge" id="f-pension-badge"></div>
-        <div class="fh-need" id="f-need"></div>
         <div class="fh-bar"><div class="fh-bar-fill" id="f-progress"></div></div>
         <div class="fh-meta">
           <span id="f-progress-lbl">현재 6.7% 도달</span>
@@ -55,78 +55,87 @@
         <div class="fh-period-sub" id="f-period-sub"></div>
       </div>
 
-      <div class="card lever-card">
+      <div class="card lever-card" id="f-plan-card">
         <div class="lever">
           <div class="lever-head">
-            <span class="lever-label">은퇴 후 월 생활비 <i>현재가치</i></span>
-            <span class="lever-val" id="f-living-val">월 400만원</span>
+            <span class="lever-label">은퇴 후 월 생활비</span>
+            <button class="help" type="button" data-help="living" aria-label="목표 생활비 입력 기준 보기">?</button>
           </div>
           <div class="lever-ctrl">
             <button class="step" type="button" data-lever="living" data-dir="-1" aria-label="생활비 줄이기">−</button>
-            <input type="range" id="f-living" min="2000000" max="8000000" step="100000" value="4000000" aria-label="은퇴 후 희망 월 생활비" />
+            <div class="numfield">
+              <input class="num" id="f-living" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" value="400" aria-label="은퇴 후 희망 월 생활비, 만원 단위" />
+              <span class="num-unit">만원</span>
+            </div>
             <button class="step" type="button" data-lever="living" data-dir="1" aria-label="생활비 늘리기">+</button>
           </div>
+          <p class="lever-msg" id="f-living-msg" hidden></p>
         </div>
         <div class="lever">
           <div class="lever-head">
             <span class="lever-label">현재 투자 자산</span>
-            <span class="lever-val" id="f-asset-val">5,000만원</span>
           </div>
           <div class="lever-ctrl">
             <button class="step" type="button" data-lever="asset" data-dir="-1" aria-label="현재 자산 줄이기">−</button>
-            <input type="range" id="f-asset" min="0" max="1000000000" step="1000000" value="50000000" aria-label="현재 투자 자산" />
+            <div class="numfield">
+              <input class="num" id="f-asset" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" value="5,000" aria-label="현재 투자 자산, 만원 단위" />
+              <span class="num-unit">만원</span>
+            </div>
             <button class="step" type="button" data-lever="asset" data-dir="1" aria-label="현재 자산 늘리기">+</button>
           </div>
+          <p class="lever-msg" id="f-asset-msg" hidden></p>
         </div>
         <div class="lever">
           <div class="lever-head">
             <span class="lever-label">매달 추가 투자금</span>
-            <span class="lever-val" id="f-monthly-val">100만원</span>
           </div>
           <div class="lever-ctrl">
             <button class="step" type="button" data-lever="monthly" data-dir="-1" aria-label="매달 투자금 줄이기">−</button>
-            <input type="range" id="f-monthly" min="200000" max="5000000" step="100000" value="1000000" aria-label="매달 추가 투자금" />
+            <div class="numfield">
+              <input class="num" id="f-monthly" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" value="100" aria-label="매달 추가 투자금, 만원 단위" />
+              <span class="num-unit">만원</span>
+            </div>
             <button class="step" type="button" data-lever="monthly" data-dir="1" aria-label="매달 투자금 늘리기">+</button>
           </div>
-        </div>
-        <div class="lever">
-          <div class="lever-head">
-            <span class="lever-label">국민·개인연금 <i>월 예상 수령액</i></span>
-            <span class="lever-val" id="f-pension-val">월 150만원</span>
-          </div>
-          <div class="lever-ctrl">
-            <button class="step" type="button" data-lever="pension" data-dir="-1" aria-label="연금 수령액 줄이기">−</button>
-            <input type="range" id="f-pension" min="0" max="4000000" step="100000" value="1500000" aria-label="국민·개인연금 월 예상 수령액" />
-            <button class="step" type="button" data-lever="pension" data-dir="1" aria-label="연금 수령액 늘리기">+</button>
-          </div>
+          <p class="lever-msg" id="f-monthly-msg" hidden></p>
         </div>
       </div>
 
-      <div class="card housing-card">
-        <div class="housing-head">
+      <div class="card pension-card" id="f-pension-card">
+        <div class="lever">
+          <div class="lever-head">
+            <span class="lever-label">국민·개인연금 <i>월 예상</i></span>
+            <button class="help" type="button" data-help="pension" aria-label="연금 반영 기준 보기">?</button>
+          </div>
+          <div class="lever-ctrl">
+            <button class="step" type="button" data-lever="pension" data-dir="-1" aria-label="연금 수령액 줄이기">−</button>
+            <div class="numfield">
+              <input class="num" id="f-pension" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" value="150" aria-label="국민·개인연금 월 예상 수령액, 만원 단위" />
+              <span class="num-unit">만원</span>
+            </div>
+            <button class="step" type="button" data-lever="pension" data-dir="1" aria-label="연금 수령액 늘리기">+</button>
+          </div>
+          <p class="lever-msg" id="f-pension-msg" hidden></p>
+        </div>
+
+        <div class="housing-row">
           <span class="housing-ico" aria-hidden="true">🏠</span>
           <span class="lever-label">주택연금</span>
           <span class="toggle-state" id="f-housing-state">꺼짐</span>
           <button class="toggle" id="f-housing" type="button" role="switch" aria-checked="false" aria-label="주택연금 사용"></button>
         </div>
-        <p class="housing-desc" id="f-housing-desc">집을 담보로 매달 연금을 받는 제도예요. 켜면 목표 자산이 줄어요.</p>
         <div class="housing-body" id="f-housing-body" hidden>
-          <div class="lever">
-            <div class="lever-head">
-              <span class="lever-label">주택연금 <i>월 예상 수령액</i></span>
-              <span class="lever-val" id="f-housing-val">월 100만원</span>
+          <div class="lever-ctrl">
+            <button class="step" type="button" data-lever="housing" data-dir="-1" aria-label="주택연금 수령액 줄이기">−</button>
+            <div class="numfield">
+              <input class="num" id="f-housing-amt" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" value="100" aria-label="주택연금 월 예상 수령액, 만원 단위" />
+              <span class="num-unit">만원</span>
             </div>
-            <div class="lever-ctrl">
-              <button class="step" type="button" data-lever="housing" data-dir="-1" aria-label="주택연금 수령액 줄이기">−</button>
-              <input type="range" id="f-housing-amt" min="500000" max="3000000" step="100000" value="1000000" aria-label="주택연금 월 예상 수령액" />
-              <button class="step" type="button" data-lever="housing" data-dir="1" aria-label="주택연금 수령액 늘리기">+</button>
-            </div>
+            <button class="step" type="button" data-lever="housing" data-dir="1" aria-label="주택연금 수령액 늘리기">+</button>
           </div>
-          <p class="housing-note">주택가격 약 4~5억 기준 월 100만원 수준, 55~60세 이후 수령 가정</p>
+          <p class="lever-msg" id="f-housing-msg" hidden></p>
         </div>
       </div>
-
-      <p class="pension-tip">⏳ 국민연금·주택연금은 보통 <b>60~65세부터</b> 나와요. 그보다 일찍 은퇴하면 개시 전 공백기 자금(브리지)은 따로 준비해야 해요.</p>
 
       <div class="card rate-card">
         <div class="rate-head">
@@ -150,12 +159,20 @@
         <div class="chart-foot"><span id="f-axis-a">지금</span><span id="f-axis-b">20년</span><span id="f-axis-c">40년</span></div>
       </div>
 
+      <div class="card rank-card">
+        <div class="rank-head">
+          <span class="rank-title">내 노후는 상위 몇 %?</span>
+          <button class="help" type="button" data-help="rank" aria-label="상위 % 비교 기준 보기">?</button>
+        </div>
+        <div id="f-rank"></div>
+        <div class="rank-src" id="f-rank-src"></div>
+      </div>
+
       <h3 class="sub-title">달성 앞당기기</h3>
-      <p class="sub-desc">같은 목표를 1년이라도 줄이는 레버예요. 눌러서 바로 적용해 볼 수 있어요.</p>
       <div class="whatif" id="f-whatif"></div>
 
       <button class="btn btn-primary btn-goto" id="f-goto-dca" type="button">이 월 투자금으로 과거 10년 돌려보기 →</button>
-      <div class="disclaimer">연금 수령액은 <b>입력한 가정값</b>이고, 가정한 수익률과 <b>4% 인출 룰</b>로 계산한 <b>참고용 시뮬레이션</b>이며 투자 권유가 아닙니다. 실제 수익률은 해마다 달라지고, 세금·수수료·물가는 더 복잡하게 움직입니다.</div>
+      <div class="disclaimer">연금 수령액은 <b>입력한 가정값</b>이며, 4% 인출 룰로 계산한 <b>참고용 시뮬레이션</b>입니다. 투자 권유가 아닙니다.</div>
     </section>
 
     <!-- ============ 탭 2 : 월급 적립식 ============ -->
