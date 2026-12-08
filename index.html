@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#F2F4F6" />
+<meta name="description" content="과거 시장으로 돌아가 투자 감각을 연습하는 재미용 시뮬레이션" />
+<title>⏳ 투자 타임머신</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="app">
+  <header class="appbar">
+    <div class="brand">
+      <span class="brand-emoji" aria-hidden="true">⏳</span>
+      <div class="brand-txt">
+        <h1>투자 타임머신</h1>
+        <p>과거로 돌아가 투자 감각을 연습해요</p>
+      </div>
+      <span class="proto">PROTO</span>
+    </div>
+  </header>
+
+  <nav class="segment" id="segment" aria-label="모드 선택">
+    <button class="seg-item is-active" data-mode="1" type="button">🔥 폭락장 생존</button>
+    <button class="seg-item" data-mode="2" type="button">☕ 소비 vs 주식</button>
+    <button class="seg-item" data-mode="3" type="button">📈 월급 적립식</button>
+  </nav>
+
+  <main class="content">
+
+    <!-- ============ 모드 1 : 폭락장 생존 ============ -->
+    <section class="mode is-active" id="mode1">
+      <div id="m1-setup">
+        <h2 class="section-title">어느 폭락으로 떠날까요?</h2>
+        <p class="section-desc">시작 자산 <b>1,000만원</b>, 전액 투자 상태. 실제 역사의 뉴스를 보며 버틸지, 물탈지, 손절할지 직접 결정하세요.</p>
+        <div class="scenario-list" id="m1-scenarios"></div>
+        <p class="fineprint">과거 지수 흐름을 단순화한 <b>재미용 시뮬레이션</b>입니다. 투자 권유가 아니며, 실제 수익과 다를 수 있어요.</p>
+      </div>
+
+      <div id="m1-play" hidden>
+        <div class="stat-grid">
+          <div class="stat">
+            <span class="stat-label">현재 자산</span>
+            <span class="stat-value" id="m1-asset">1,000만원</span>
+            <span class="stat-diff" id="m1-diff">&nbsp;</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">수익률</span>
+            <span class="stat-value" id="m1-return">0.0%</span>
+            <span class="stat-diff" id="m1-invested">투입 1,000만원</span>
+          </div>
+        </div>
+
+        <div class="card mental-card">
+          <div class="mental-head">
+            <span class="mental-title">멘탈 게이지</span>
+            <span class="mental-num" id="m1-mental-num">100</span>
+          </div>
+          <div class="mental-bar"><div class="mental-fill" id="m1-mental-fill" style="width:100%"></div></div>
+          <div class="mental-foot" id="m1-mental-foot">아직 여유가 있어요</div>
+        </div>
+
+        <div class="card chart-card">
+          <div class="chart-head">
+            <span class="chart-name" id="m1-chart-name">S&P 500</span>
+            <span class="chart-turn" id="m1-turn-idx">1 / 6</span>
+          </div>
+          <svg id="m1-chart" viewBox="0 0 320 128" preserveAspectRatio="none" role="img" aria-label="지수 흐름"></svg>
+          <div class="chart-foot"><span id="m1-chart-start">시작</span><span id="m1-chart-now">지금</span></div>
+        </div>
+
+        <div class="card news-card">
+          <div class="news-top">
+            <span class="news-date" id="m1-turn-date">2020.02.24</span>
+            <span class="news-move" id="m1-turn-move">-4.7%</span>
+          </div>
+          <h3 class="news-title" id="m1-turn-title">뉴스 제목</h3>
+          <p class="news-body" id="m1-turn-body">뉴스 본문</p>
+        </div>
+
+        <div class="choices" id="m1-choices"></div>
+        <div id="m1-feedback"></div>
+      </div>
+
+      <div id="m1-result" hidden></div>
+    </section>
+
+    <!-- ============ 모드 2 : 소비 vs 주식 ============ -->
+    <section class="mode" id="mode2">
+      <h2 class="section-title">그 돈, 주식이었다면?</h2>
+      <p class="section-desc">매일 쓰는 작은 소비를 같은 금액의 주식으로 바꿨다면 어땠을까요. 항목과 기간을 골라 보세요.</p>
+      <div class="chip-grid" id="m2-items"></div>
+      <div class="seg-inline" id="m2-years" role="group" aria-label="기간">
+        <button type="button" data-years="1">1년</button>
+        <button type="button" data-years="3" class="is-active">3년</button>
+        <button type="button" data-years="5">5년</button>
+      </div>
+      <div id="m2-result"></div>
+      <div class="disclaimer">이 결과는 과거 데이터 기반 <b>재미용 시뮬레이션</b>이며 투자 권유가 아닙니다. 배당·세금·수수료는 반영하지 않았습니다.</div>
+    </section>
+
+    <!-- ============ 모드 3 : 월급 적립식 ============ -->
+    <section class="mode" id="mode3">
+      <h2 class="section-title">매달 모으면 얼마가 될까?</h2>
+      <p class="section-desc">같은 돈을 예적금에 넣었을 때와, 지수·개별 종목을 매달 샀을 때를 비교합니다.</p>
+      <div class="seg-inline" id="m3-amount" role="group" aria-label="매월 투자금">
+        <button type="button" data-amount="300000">30만원</button>
+        <button type="button" data-amount="500000" class="is-active">50만원</button>
+        <button type="button" data-amount="1000000">100만원</button>
+      </div>
+      <div class="seg-inline" id="m3-years" role="group" aria-label="기간">
+        <button type="button" data-years="3">3년</button>
+        <button type="button" data-years="5">5년</button>
+        <button type="button" data-years="10" class="is-active">10년</button>
+      </div>
+      <div id="m3-result"></div>
+      <div class="disclaimer">과거 연말 종가를 반올림한 <b>재미용 시뮬레이션</b>입니다. 배당 재투자·세금·수수료를 단순 가정했고, 미래 수익을 보장하지 않습니다.</div>
+    </section>
+
+  </main>
+
+  <footer class="appfoot">
+    <p>⏳ 투자 타임머신 · 프로토타입</p>
+    <p class="foot-small">모든 콘텐츠는 과거 데이터 기반 엔터테인먼트이며, 종목 추천·매매 신호·투자 자문이 아닙니다.</p>
+  </footer>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="modal" id="modal" hidden>
+  <div class="modal-dim" data-close="1"></div>
+  <div class="modal-card" id="modal-body"></div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
