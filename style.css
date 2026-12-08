@@ -95,10 +95,10 @@ body {
   background: transparent;
   color: var(--gray-2);
   font: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
-  letter-spacing: -0.045em;
-  padding: 12px 2px;
+  letter-spacing: -0.055em;
+  padding: 12px 1px;
   border-radius: 12px;
   cursor: pointer;
   white-space: nowrap;
@@ -660,6 +660,286 @@ table.cmp td.neg { color: var(--blue); }
 .appfoot { padding: 18px 20px 8px; text-align: center; }
 .appfoot p { margin: 0; font-size: 12px; font-weight: 700; color: #AEB6BF; }
 .appfoot .foot-small { margin-top: 4px; font-size: 11px; font-weight: 500; line-height: 1.5; color: #C1C8D0; }
+
+/* =========================================================
+   탭 1 · 경제적 자유 설계
+   ========================================================= */
+
+/* 레버(슬라이더 + 스텝퍼) */
+.lever-card { padding: 16px 16px 4px; }
+.lever { padding-bottom: 14px; }
+.lever + .lever { border-top: 1px solid var(--line-2); padding-top: 13px; }
+.lever-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.lever-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--gray);
+  letter-spacing: -0.02em;
+  word-break: keep-all;
+}
+.lever-label i {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--gray-2);
+  background: var(--line-2);
+  padding: 2px 6px;
+  border-radius: 6px;
+  margin-left: 3px;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+.lever-val {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lever-ctrl { display: flex; align-items: center; gap: 5px; margin-top: 2px; }
+.step {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 12px;
+  background: var(--line-2);
+  color: var(--ink-2);
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  transition: background .14s;
+}
+.step:active { background: #DFE4E8; }
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 40px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--blue) var(--p, 0%), #E2E6EA var(--p, 0%));
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: -9px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid var(--blue);
+  box-shadow: 0 2px 7px rgba(25, 31, 40, .18);
+}
+input[type="range"]::-moz-range-track { height: 10px; border-radius: 999px; background: #E2E6EA; }
+input[type="range"]:focus { outline: none; }
+input[type="range"]:focus-visible { outline: 2px solid var(--blue); outline-offset: 6px; border-radius: 12px; }
+.step:focus-visible,
+.preset:focus-visible,
+.whatif-card:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+input[type="range"]::-moz-range-progress { height: 10px; border-radius: 999px; background: var(--blue); }
+input[type="range"]::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid var(--blue);
+}
+
+/* 수익률 프리셋 + 물가 토글 */
+.rate-card { padding: 15px 16px 14px; }
+.rate-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.switch {
+  border: 1px solid var(--line);
+  background: #F7F9FB;
+  color: var(--gray-2);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  padding: 9px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .16s, color .16s, border-color .16s;
+}
+.switch.is-on { background: var(--green-weak); color: #0A8A5C; border-color: transparent; }
+.preset-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.preset {
+  border: 2px solid transparent;
+  background: #F7F9FB;
+  border-radius: 14px;
+  padding: 11px 4px 10px;
+  font: inherit;
+  cursor: pointer;
+  text-align: center;
+  transition: background .16s, border-color .16s;
+}
+.preset b { display: block; font-size: 14.5px; font-weight: 800; letter-spacing: -0.035em; color: var(--ink-2); }
+.preset em {
+  display: block;
+  font-style: normal;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--gray-2);
+  margin-top: 1px;
+  font-variant-numeric: tabular-nums;
+}
+.preset.is-active { background: #F7FAFF; border-color: var(--blue); }
+.preset.is-active b { color: var(--blue-dark); }
+.preset.is-active em { color: var(--blue); }
+.rate-note {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--gray-2);
+  font-weight: 600;
+  word-break: keep-all;
+}
+.rate-note b { color: var(--ink-2); font-weight: 800; }
+
+/* 결과 히어로 */
+.free-hero { padding: 19px 18px 17px; }
+.fh-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.fh-lbl { font-size: 13px; font-weight: 800; color: var(--gray); }
+.fh-rule {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--blue-dark);
+  background: var(--blue-weak);
+  padding: 3px 7px;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+.fh-target {
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  line-height: 1.12;
+  font-variant-numeric: tabular-nums;
+}
+.fh-target-sub {
+  margin-top: 3px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--gray-2);
+  font-variant-numeric: tabular-nums;
+}
+.fh-bar {
+  position: relative;
+  height: 14px;
+  border-radius: 999px;
+  background: #EDF0F5;
+  margin: 15px 0 8px;
+  overflow: hidden;
+}
+.fh-bar-fill {
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #4C9BFF, #1B64DA);
+  transition: width .5s cubic-bezier(.2, .8, .3, 1);
+}
+.fh-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--gray-2);
+  font-variant-numeric: tabular-nums;
+}
+.fh-meta b { color: var(--blue-dark); font-weight: 800; }
+.fh-sep { height: 1px; background: var(--line-2); margin: 15px 0 13px; }
+.fh-period-lbl { font-size: 13px; font-weight: 800; color: var(--gray); }
+.fh-period {
+  font-size: 27px;
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  margin-top: 1px;
+  font-variant-numeric: tabular-nums;
+}
+.fh-period.is-done { color: #0A8A5C; }
+.fh-period.is-warn { color: #C97C00; font-size: 21px; letter-spacing: -0.035em; }
+.fh-period-sub {
+  margin-top: 3px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--gray-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 성장 차트 */
+#f-chart { width: 100%; height: 150px; display: block; }
+
+/* What-If 레버 */
+.sub-title { margin: 18px 4px 4px; font-size: 18px; font-weight: 800; letter-spacing: -0.035em; }
+.sub-desc { margin: 0 4px 10px; font-size: 13px; line-height: 1.5; color: var(--gray-2); font-weight: 600; word-break: keep-all; }
+.whatif { display: flex; flex-direction: column; gap: 8px; }
+.whatif-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  background: #fff;
+  border-radius: 16px;
+  padding: 13px 13px 13px 14px;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition: transform .12s ease;
+}
+.whatif-card:active { transform: scale(.99); }
+.wi-ico {
+  flex: 0 0 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--line-2);
+  font-size: 19px;
+  line-height: 1;
+}
+.wi-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.wi-title { font-size: 15px; font-weight: 800; letter-spacing: -0.035em; word-break: keep-all; }
+.wi-effect { font-size: 12.5px; font-weight: 700; color: var(--gray-2); font-variant-numeric: tabular-nums; word-break: keep-all; }
+.wi-effect b { font-weight: 800; color: var(--green); }
+.wi-effect b.flat { color: var(--gray-2); }
+.wi-apply {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--blue-dark);
+  background: var(--blue-weak);
+  padding: 8px 10px;
+  border-radius: 9px;
+  white-space: nowrap;
+}
+.whatif-card:disabled { cursor: default; opacity: .52; }
+.whatif-card:disabled .wi-apply { background: var(--line-2); color: var(--gray-2); }
+.wi-note {
+  padding: 12px 14px;
+  background: #F7F9FB;
+  border-radius: 14px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  font-weight: 600;
+  color: var(--gray);
+  word-break: keep-all;
+}
+.btn-goto { margin-top: 14px; }
 
 /* 태블릿 이상에서도 폰 폭 유지 */
 @media (min-width: 520px) {

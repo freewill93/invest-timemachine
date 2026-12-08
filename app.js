@@ -1,6 +1,8 @@
 /* =========================================================
-   ⏳ 투자 타임머신 · 3모드 프로토타입 (빌드 없는 순수 JS)
-   모든 수치는 과거 데이터를 단순화한 재미용 시뮬레이션입니다.
+   ⏳ 투자 타임머신 · 4탭 프로토타입 (빌드 없는 순수 JS)
+   1) 🎯 경제적 자유 설계  2) 📈 월급 적립식
+   3) ☕ 소비 vs 주식     4) 🔥 폭락장 생존
+   모든 수치는 가정과 과거 데이터를 단순화한 재미용 시뮬레이션입니다.
    ========================================================= */
 (function () {
   'use strict';
@@ -50,23 +52,385 @@
     if (e.key === 'Escape' && !$('#modal').hidden) closeModal();
   });
 
-  /* ---------------- 모드 탭 ---------------- */
-  function setMode(m) {
+  /* ---------------- 탭 이동 ---------------- */
+  var TABS = ['free', 'dca', 'spend', 'crash'];
+  function setTab(t) {
+    if (TABS.indexOf(t) < 0) t = 'free';
     $$('.seg-item').forEach(function (b) {
-      b.classList.toggle('is-active', b.dataset.mode === String(m));
+      b.classList.toggle('is-active', b.dataset.tab === t);
     });
     $$('.mode').forEach(function (s) {
-      s.classList.toggle('is-active', s.id === 'mode' + m);
+      s.classList.toggle('is-active', s.id === 'tab-' + t);
     });
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
   $('#segment').addEventListener('click', function (e) {
     var b = e.target.closest('.seg-item');
-    if (b) setMode(b.dataset.mode);
+    if (b) setTab(b.dataset.tab);
   });
 
   /* =========================================================
-     데이터 기준 (모드 2·3 공통)
+     탭 1 · 경제적 자유 설계
+     - 목표 자산: 4% 인출 룰 = 연 생활비 × 25 (오늘 가치 기준)
+     - 물가 반영 ON: 명목 수익률을 물가 2.5%로 나눠 실질 수익률로 계산
+     - 물가 반영 OFF: 물가를 무시하고 명목 수익률을 그대로 사용
+     ========================================================= */
+  var INFL = 0.025;
+  var MAX_MONTHS = 60 * 12;
+  var LEVER = {
+    living: { min: 2000000, max: 8000000, step: 500000 },
+    asset: { min: 0, max: 1000000000, step: 5000000 },
+    monthly: { min: 200000, max: 5000000, step: 100000 }
+  };
+
+  var F = { living: 4000000, asset: 50000000, monthly: 1000000, rate: 7, infl: true };
+
+  function fCfg(o) {
+    var c = { living: F.living, asset: F.asset, monthly: F.monthly, rate: F.rate, infl: F.infl };
+    if (o) { for (var k in o) { if (o.hasOwnProperty(k)) c[k] = o[k]; } }
+    return c;
+  }
+
+  function fParams(c) {
+    var nominal = c.rate / 100;
+    var annual = c.infl ? (1 + nominal) / (1 + INFL) - 1 : nominal;
+    return {
+      target: c.living * 12 * 25,
+      annual: annual,
+      nominal: nominal,
+      monthly: Math.pow(1 + annual, 1 / 12) - 1
+    };
+  }
+
+  /* n개월 뒤 자산 */
+  function fFuture(n, c, p) {
+    var r = p.monthly;
+    if (Math.abs(r) < 1e-9) return c.asset + c.monthly * n;
+    var g = Math.pow(1 + r, n);
+    return c.asset * g + c.monthly * (g - 1) / r;
+  }
+
+  /* 목표 도달까지 걸리는 개월 수 (도달 불가면 Infinity) */
+  function fMonths(c, p) {
+    if (c.asset >= p.target) return 0;
+    if (c.asset <= 0 && c.monthly <= 0) return Infinity;
+    var r = p.monthly;
+    if (r <= 0) return c.monthly > 0 ? (p.target - c.asset) / c.monthly : Infinity;
+    var k = c.monthly / r;
+    var ratio = (p.target + k) / (c.asset + k);
+    if (!isFinite(ratio)) return Infinity;
+    if (ratio <= 1) return 0;
+    return Math.log(ratio) / Math.log(1 + r);
+  }
+
+  /* 'n년 m개월' 표기 */
+  function fSpan(months) {
+    var m = Math.max(0, Math.round(months));
+    var y = Math.floor(m / 12);
+    var mo = m % 12;
+    if (y <= 0) return mo + '개월';
+    return y + '년' + (mo > 0 ? ' ' + mo + '개월' : '');
+  }
+
+  /* 억/만원 표기 (0원 포함) */
+  function wonK(n) {
+    var v = Math.round(n);
+    if (v < 10000) return num(v) + '원';
+    var eok = Math.floor(v / 100000000);
+    var man = Math.round((v % 100000000) / 10000);
+    if (eok > 0) return eok + '억' + (man > 0 ? ' ' + man.toLocaleString('ko-KR') + '만원' : '원');
+    return man.toLocaleString('ko-KR') + '만원';
+  }
+
+  function fSetSlider(el, v) {
+    var min = Number(el.min), max = Number(el.max);
+    el.value = String(v);
+    var pct = max > min ? ((v - min) / (max - min)) * 100 : 0;
+    el.style.setProperty('--p', clamp(pct, 0, 100).toFixed(1) + '%');
+  }
+
+  function fSyncInputs() {
+    fSetSlider($('#f-living'), F.living);
+    fSetSlider($('#f-asset'), F.asset);
+    fSetSlider($('#f-monthly'), F.monthly);
+    $('#f-living-val').textContent = '월 ' + won(F.living);
+    $('#f-asset-val').textContent = wonK(F.asset);
+    $('#f-monthly-val').textContent = won(F.monthly);
+    $$('#f-presets .preset').forEach(function (b) {
+      b.classList.toggle('is-active', Number(b.dataset.rate) === F.rate);
+    });
+    var sw = $('#f-infl');
+    sw.classList.toggle('is-on', F.infl);
+    sw.setAttribute('aria-checked', F.infl ? 'true' : 'false');
+    sw.textContent = F.infl ? '물가 2.5% 반영' : '물가 무시';
+  }
+
+  function fRender() {
+    fSyncInputs();
+    var c = fCfg();
+    var p = fParams(c);
+    var months = fMonths(c, p);
+    var done = c.asset >= p.target;
+    var reach = isFinite(months) && months <= MAX_MONTHS;
+
+    /* 목표 자산 + 달성률 */
+    $('#f-target').textContent = wonK(p.target);
+    var pct = p.target > 0 ? (c.asset / p.target) * 100 : 100;
+    $('#f-progress').style.width = clamp(pct, 0, 100).toFixed(2) + '%';
+    $('#f-progress-lbl').innerHTML = pct >= 100
+      ? '<b>목표 초과 달성</b>'
+      : '현재 <b>' + (pct >= 10 || pct === 0 ? Math.round(pct) : pct.toFixed(1)) + '%</b> 도달';
+    $('#f-remain-lbl').textContent = done ? '목표 달성 상태' : wonK(p.target - c.asset) + ' 남음';
+
+    /* 은퇴 무렵 명목 금액 */
+    var tsub = $('#f-target-sub');
+    if (c.infl && reach && months > 0) {
+      tsub.textContent = '은퇴 무렵 명목으로는 약 ' + wonK(p.target * Math.pow(1 + INFL, months / 12)) +
+        ' (물가 연 ' + (INFL * 100).toFixed(1) + '% 반영)';
+    } else if (c.infl) {
+      tsub.textContent = '물가 연 ' + (INFL * 100).toFixed(1) + '%를 뺀 실질 수익률로 계산해요';
+    } else {
+      tsub.textContent = '물가를 계산에서 빼고 오늘 금액 그대로 목표로 잡았어요';
+    }
+
+    /* 예상 달성 기간 */
+    var per = $('#f-period');
+    var perSub = $('#f-period-sub');
+    per.className = 'fh-period';
+    if (done) {
+      per.classList.add('is-done');
+      per.textContent = '이미 달성';
+      perSub.textContent = '현재 자산이 목표 ' + wonK(p.target) + '을 넘었어요';
+    } else if (!reach) {
+      per.classList.add('is-warn');
+      per.textContent = months === Infinity ? '저축만으로는 닿지 않아요' : '60년 안에는 어려워요';
+      perSub.textContent = '매달 투자금을 늘리거나 목표 생활비를 낮춰 보세요';
+    } else {
+      per.textContent = '약 ' + fSpan(months) + ' 후';
+      perSub.textContent = (DATA.baseYear + Math.round(months / 12)) + '년경 · ' +
+        (c.infl ? '실질' : '명목') + ' 수익률 연 ' + (p.annual * 100).toFixed(1) + '% 가정';
+    }
+
+    /* 수익률 설명 */
+    var note = $('#f-rate-note');
+    if (c.infl) {
+      note.innerHTML = '<b>연 ' + (p.nominal * 100).toFixed(0) + '%</b>에서 물가 ' + (INFL * 100).toFixed(1) +
+        '%를 빼면 <b>실질 수익률 연 ' + (p.annual * 100).toFixed(1) + '%</b>. 목표 자산과 자산 모두 <b>오늘 가치</b>로 계산해요.';
+    } else {
+      note.innerHTML = '물가를 빼지 않고 <b>연 ' + (p.nominal * 100).toFixed(0) + '%</b>를 그대로 써요. 물가가 오르는 만큼 목표가 커지는 걸 무시해서 <b>기간이 짧게</b> 보여요.';
+    }
+
+    fChart(c, p, months, reach && !done);
+    fWhatIf(c, p, months, reach && !done);
+  }
+
+  /* 연도별 성장 라인 + 목표 점선 + 교차점 */
+  function fChart(c, p, months, showCross) {
+    var svg = $('#f-chart');
+    var W = 320, H = 150, L = 7, R = 9, TOP = 26, BOT = 116;
+    var yrs = showCross ? months / 12 : (isFinite(months) ? Math.min(months / 12, MAX_MONTHS / 12) : MAX_MONTHS / 12);
+    var horizon = clamp(Math.ceil((yrs + 3) / 5) * 5, 5, 50);
+    var target = p.target;
+    var endVal = fFuture(horizon * 12, c, p);
+    var farTarget = target > endVal * 1.3;
+    var hi = farTarget ? endVal * 1.18 : Math.max(target, endVal) * 1.08;
+    if (hi <= 0) hi = 1;
+    var lo = 0;
+
+    function X(y) { return L + (W - L - R) * (y / horizon); }
+    function Y(v) { return BOT - (BOT - TOP) * ((v - lo) / (hi - lo)); }
+
+    var d = '';
+    var steps = Math.min(60, horizon);
+    var stepY = horizon / steps;
+    for (var i = 0; i <= steps; i++) {
+      var yy = +(i * stepY).toFixed(3);
+      d += (i === 0 ? 'M' : 'L') + X(yy).toFixed(1) + ',' + Y(fFuture(yy * 12, c, p)).toFixed(1) + ' ';
+    }
+    var area = d + 'L' + X(horizon).toFixed(1) + ',' + BOT + ' L' + X(0).toFixed(1) + ',' + BOT + ' Z';
+
+    var ty = farTarget ? TOP : Y(target);
+    var out =
+      '<defs><linearGradient id="fg" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0%" stop-color="#3182F6" stop-opacity="0.20"/>' +
+      '<stop offset="100%" stop-color="#3182F6" stop-opacity="0.02"/>' +
+      '</linearGradient></defs>' +
+      '<path d="' + area + '" fill="url(#fg)"/>' +
+      '<path d="' + d + '" fill="none" stroke="#3182F6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<line x1="' + L + '" y1="' + ty.toFixed(1) + '" x2="' + (W - R) + '" y2="' + ty.toFixed(1) + '" stroke="#F04452" stroke-width="1.6" stroke-dasharray="5 4" opacity="0.75"/>' +
+      '<text x="' + (L + 1) + '" y="' + (ty - 5).toFixed(1) + '" font-size="9.5" font-weight="800" fill="#E0505E">목표 ' + wonK(target) + (farTarget ? ' ↑' : '') + '</text>';
+
+    if (showCross) {
+      var cx = X(months / 12);
+      var cy = Number(ty);
+      var badge = fSpan(months);
+      var bw = Math.max(46, badge.length * 8.4 + 12);
+      var bx = clamp(cx - bw + 2, L, W - R - bw);
+      var by = cy - 26;
+      if (by < 2) by = cy + 8;
+      out +=
+        '<line x1="' + cx.toFixed(1) + '" y1="' + cy.toFixed(1) + '" x2="' + cx.toFixed(1) + '" y2="' + BOT + '" stroke="#3182F6" stroke-width="1" stroke-dasharray="3 3" opacity="0.45"/>' +
+        '<rect x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="18" rx="9" fill="#1B64DA"/>' +
+        '<text x="' + (bx + bw / 2).toFixed(1) + '" y="' + (by + 12.6).toFixed(1) + '" font-size="10" font-weight="800" fill="#fff" text-anchor="middle">' + badge + '</text>' +
+        '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="5" fill="#fff" stroke="#1B64DA" stroke-width="2.6"/>';
+    }
+    svg.innerHTML = out;
+
+    $('#f-chart-span').textContent = '0 ~ ' + horizon + '년';
+    $('#f-axis-a').textContent = '지금';
+    $('#f-axis-b').textContent = Math.round(horizon / 2) + '년';
+    $('#f-axis-c').textContent = horizon + '년';
+  }
+
+  /* What-If 레버 3종 */
+  function fWhatIf(c, p, months, baseOk) {
+    var items = [];
+
+    /* 이미 달성: 생활비를 올려도 되는지 확인하는 방향으로 바꿔 보여준다 */
+    if (c.asset >= p.target) {
+      var lUp = Math.min(LEVER.living.max, c.living + 500000);
+      var dUp = lUp - c.living;
+      var pUp = fParams(fCfg({ living: lUp }));
+      var mUp = fMonths(fCfg({ living: lUp }), pUp);
+      $('#f-whatif').innerHTML =
+        '<div class="wi-note">이미 목표 자산을 넘었어요. 은퇴 후 생활비를 더 넉넉하게 잡아도 되는지 확인해 보세요.</div>' +
+        '<button class="whatif-card" type="button" data-apply="living" data-value="' + lUp + '"' +
+        (dUp <= 0 ? ' disabled' : '') + '>' +
+        '<span class="wi-ico">🧾</span>' +
+        '<span class="wi-txt"><span class="wi-title">' +
+        (dUp > 0 ? '목표 생활비를 월 ' + won(dUp) + ' 올리면' : '생활비가 이미 최대 설정이에요') +
+        '</span><span class="wi-effect">' +
+        (mUp <= 0 ? '<b>여전히 이미 달성</b>' : '<b>약 ' + fSpan(mUp) + ' 후 달성</b>') +
+        '</span></span>' +
+        '<span class="wi-apply">' + (dUp <= 0 ? '최대' : '적용') + '</span>' +
+        '</button>';
+      return;
+    }
+
+    /* ① 매달 투자금 +30만원 */
+    var mAdd = Math.min(LEVER.monthly.max, c.monthly + 300000);
+    var dAdd = mAdd - c.monthly;
+    items.push({
+      key: 'monthly', ico: '💰', value: mAdd,
+      title: dAdd > 0 ? '매달 ' + won(dAdd) + ' 더 모으면' : '매달 투자금이 이미 최대예요',
+      months: fMonths(fCfg({ monthly: mAdd }), p),
+      disabled: dAdd <= 0
+    });
+
+    /* ② 기대 수익률 +2%p */
+    var rAdd = Math.min(10, c.rate + 2);
+    var p2 = fParams(fCfg({ rate: rAdd }));
+    items.push({
+      key: 'rate', ico: '📈', value: rAdd,
+      title: rAdd > c.rate ? '기대 수익률을 연 ' + rAdd + '%로 올리면' : '수익률이 이미 최대 가정이에요',
+      months: fMonths(c, p2),
+      disabled: rAdd <= c.rate
+    });
+
+    /* ③ 목표 생활비 -50만원 */
+    var lNew = Math.max(LEVER.living.min, c.living - 500000);
+    var dLive = c.living - lNew;
+    var c3 = fCfg({ living: lNew });
+    var p3 = fParams(c3);
+    items.push({
+      key: 'living', ico: '🧾', value: lNew,
+      title: dLive > 0 ? '목표 생활비를 월 ' + won(dLive) + ' 낮추면' : '생활비가 이미 최저 설정이에요',
+      months: fMonths(c3, p3),
+      extra: dLive > 0 ? '목표 -' + wonK(p.target - p3.target) : '',
+      disabled: dLive <= 0
+    });
+
+    $('#f-whatif').innerHTML = items.map(function (it) {
+      var effect;
+      if (!isFinite(it.months)) {
+        effect = '<b class="flat">저축만으로는 닿지 않아요</b>';
+      } else if (it.months <= 0) {
+        effect = '<b>이미 달성</b>';
+      } else if (baseOk) {
+        var cut = months - it.months;
+        effect = cut > 0
+          ? '<b>' + fSpan(cut) + ' 단축</b> · 약 ' + fSpan(it.months) + ' 후'
+          : '<b class="flat">단축 없음</b> · 약 ' + fSpan(it.months) + ' 후';
+      } else {
+        effect = it.months <= MAX_MONTHS
+          ? '<b>약 ' + fSpan(it.months) + ' 후 달성</b>'
+          : '<b class="flat">60년 밖</b>';
+      }
+      if (it.extra) effect += ' · ' + it.extra;
+      return '<button class="whatif-card" type="button" data-apply="' + it.key + '" data-value="' + it.value + '"' +
+        (it.disabled ? ' disabled' : '') + '>' +
+        '<span class="wi-ico">' + it.ico + '</span>' +
+        '<span class="wi-txt"><span class="wi-title">' + it.title + '</span>' +
+        '<span class="wi-effect">' + effect + '</span></span>' +
+        '<span class="wi-apply">' + (it.disabled ? '최대' : '적용') + '</span>' +
+        '</button>';
+    }).join('');
+  }
+
+  /* 레버 조작 */
+  function fApply(key, value) {
+    var v = Number(value);
+    if (!isFinite(v)) return;
+    if (key === 'living') F.living = clamp(v, LEVER.living.min, LEVER.living.max);
+    else if (key === 'asset') F.asset = clamp(v, LEVER.asset.min, LEVER.asset.max);
+    else if (key === 'monthly') F.monthly = clamp(v, LEVER.monthly.min, LEVER.monthly.max);
+    else if (key === 'rate') F.rate = clamp(v, 1, 10);
+    fRender();
+  }
+
+  $('.lever-card').addEventListener('input', function (e) {
+    var el = e.target;
+    if (el.id === 'f-living') F.living = Number(el.value);
+    else if (el.id === 'f-asset') F.asset = Number(el.value);
+    else if (el.id === 'f-monthly') F.monthly = Number(el.value);
+    else return;
+    fRender();
+  });
+
+  $('.lever-card').addEventListener('click', function (e) {
+    var b = e.target.closest('.step');
+    if (!b) return;
+    var key = b.dataset.lever;
+    var dir = Number(b.dataset.dir);
+    var base = key === 'living' ? F.living : key === 'asset' ? F.asset : F.monthly;
+    fApply(key, base + dir * LEVER[key].step);
+  });
+
+  $('#f-presets').addEventListener('click', function (e) {
+    var b = e.target.closest('.preset');
+    if (b) fApply('rate', b.dataset.rate);
+  });
+
+  $('#f-infl').addEventListener('click', function () {
+    F.infl = !F.infl;
+    fRender();
+    toast(F.infl ? '물가 2.5%를 반영해 계산해요' : '물가를 빼고 명목 수익률로 계산해요');
+  });
+
+  $('#f-whatif').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-apply]');
+    if (!b || b.disabled) return;
+    fApply(b.dataset.apply, b.dataset.value);
+    toast('레버를 적용했어요');
+  });
+
+  $('#f-goto-dca').addEventListener('click', function () {
+    M3.options = M3.baseOptions.slice();
+    if (M3.options.indexOf(F.monthly) < 0) {
+      M3.options.push(F.monthly);
+      M3.options.sort(function (a, b) { return a - b; });
+    }
+    M3.amount = F.monthly;
+    M3.years = 10;
+    m3RenderAmounts();
+    m3RenderYears();
+    m3Render();
+    setTab('dca');
+    toast('월 ' + won(F.monthly) + '으로 10년 적립을 비교해요');
+  });
+
+  /* =========================================================
+     데이터 기준 (탭 2·3 공통)
      - 시세: Google Finance(GOOGLEFINANCE) · 2026-12-08 현재가
      - 연도별 종가: 각 연도 마지막 거래일 종가
      - 원본 시트: 투자 타임머신 - GOOGLEFINANCE 주가 데이터
@@ -790,7 +1154,20 @@
     }
   ];
 
-  var M3 = { amount: 500000, years: 10 };
+  var M3 = { amount: 500000, years: 10, baseOptions: [300000, 500000, 1000000], options: [300000, 500000, 1000000] };
+
+  function m3RenderAmounts() {
+    $('#m3-amount').innerHTML = M3.options.map(function (a) {
+      return '<button type="button" data-amount="' + a + '"' + (a === M3.amount ? ' class="is-active"' : '') + '>' +
+        won(a) + '</button>';
+    }).join('');
+  }
+
+  function m3RenderYears() {
+    $$('#m3-years button').forEach(function (b) {
+      b.classList.toggle('is-active', Number(b.dataset.years) === M3.years);
+    });
+  }
 
   function m3Calc(a, amount, years) {
     var months = years * 12;
@@ -867,7 +1244,7 @@
     var b = e.target.closest('button');
     if (!b) return;
     M3.years = Number(b.dataset.years);
-    $$('#m3-years button').forEach(function (x) { x.classList.toggle('is-active', x === b); });
+    m3RenderYears();
     m3Render();
   });
 
@@ -876,6 +1253,9 @@
   m2RenderItems();
   m2RenderBasis();
   m2Render();
+  m3RenderAmounts();
+  m3RenderYears();
   m3RenderBasis();
   m3Render();
+  fRender();
 })();

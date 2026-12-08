@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#F2F4F6" />
-<meta name="description" content="과거 시장으로 돌아가 투자 감각을 연습하는 재미용 시뮬레이션" />
+<meta name="description" content="경제적 자유까지 얼마나 남았는지 설계하고, 과거 시장으로 돌아가 투자 감각을 연습하는 재미용 시뮬레이션" />
 <title>⏳ 투자 타임머신</title>
 <link rel="stylesheet" href="style.css" />
 </head>
@@ -15,22 +15,143 @@
       <span class="brand-emoji" aria-hidden="true">⏳</span>
       <div class="brand-txt">
         <h1>투자 타임머신</h1>
-        <p>과거로 돌아가 투자 감각을 연습해요</p>
+        <p>경제적 자유 설계부터 시장 연습까지</p>
       </div>
       <span class="proto">PROTO</span>
     </div>
   </header>
 
-  <nav class="segment" id="segment" aria-label="모드 선택">
-    <button class="seg-item is-active" data-mode="1" type="button">🔥 폭락장 생존</button>
-    <button class="seg-item" data-mode="2" type="button">☕ 소비 vs 주식</button>
-    <button class="seg-item" data-mode="3" type="button">📈 월급 적립식</button>
+  <nav class="segment" id="segment" aria-label="탭 선택">
+    <button class="seg-item is-active" data-tab="free" type="button">🎯 자유설계</button>
+    <button class="seg-item" data-tab="dca" type="button">📈 적립식</button>
+    <button class="seg-item" data-tab="spend" type="button">☕ 소비주식</button>
+    <button class="seg-item" data-tab="crash" type="button">🔥 폭락생존</button>
   </nav>
 
   <main class="content">
 
-    <!-- ============ 모드 1 : 폭락장 생존 ============ -->
-    <section class="mode is-active" id="mode1">
+    <!-- ============ 탭 1 : 경제적 자유 설계 (메인) ============ -->
+    <section class="mode is-active" id="tab-free">
+      <h2 class="section-title">경제적 자유까지<br>얼마나 남았을까?</h2>
+      <p class="section-desc">은퇴 후 원하는 월 생활비를 정하면 <b>4% 인출 룰</b>로 필요한 목표 자산이 나와요. 아래 세 레버를 움직여 달성 시점을 앞당겨 보세요.</p>
+
+      <div class="card free-hero">
+        <div class="fh-top">
+          <span class="fh-lbl">필요 목표 자산</span>
+          <span class="fh-rule">4% 룰 · 연 생활비 ×25</span>
+        </div>
+        <div class="fh-target" id="f-target">12억원</div>
+        <div class="fh-target-sub" id="f-target-sub"></div>
+        <div class="fh-bar"><div class="fh-bar-fill" id="f-progress"></div></div>
+        <div class="fh-meta">
+          <span id="f-progress-lbl">현재 4.2% 도달</span>
+          <span id="f-remain-lbl">11억 5,000만원 남음</span>
+        </div>
+        <div class="fh-sep"></div>
+        <div class="fh-period-lbl">예상 달성 기간</div>
+        <div class="fh-period" id="f-period">약 35년 8개월</div>
+        <div class="fh-period-sub" id="f-period-sub"></div>
+      </div>
+
+      <div class="card lever-card">
+        <div class="lever">
+          <div class="lever-head">
+            <span class="lever-label">은퇴 후 월 생활비 <i>현재가치</i></span>
+            <span class="lever-val" id="f-living-val">월 400만원</span>
+          </div>
+          <div class="lever-ctrl">
+            <button class="step" type="button" data-lever="living" data-dir="-1" aria-label="생활비 줄이기">−</button>
+            <input type="range" id="f-living" min="2000000" max="8000000" step="100000" value="4000000" aria-label="은퇴 후 희망 월 생활비" />
+            <button class="step" type="button" data-lever="living" data-dir="1" aria-label="생활비 늘리기">+</button>
+          </div>
+        </div>
+        <div class="lever">
+          <div class="lever-head">
+            <span class="lever-label">현재 투자 자산</span>
+            <span class="lever-val" id="f-asset-val">5,000만원</span>
+          </div>
+          <div class="lever-ctrl">
+            <button class="step" type="button" data-lever="asset" data-dir="-1" aria-label="현재 자산 줄이기">−</button>
+            <input type="range" id="f-asset" min="0" max="1000000000" step="1000000" value="50000000" aria-label="현재 투자 자산" />
+            <button class="step" type="button" data-lever="asset" data-dir="1" aria-label="현재 자산 늘리기">+</button>
+          </div>
+        </div>
+        <div class="lever">
+          <div class="lever-head">
+            <span class="lever-label">매달 추가 투자금</span>
+            <span class="lever-val" id="f-monthly-val">100만원</span>
+          </div>
+          <div class="lever-ctrl">
+            <button class="step" type="button" data-lever="monthly" data-dir="-1" aria-label="매달 투자금 줄이기">−</button>
+            <input type="range" id="f-monthly" min="200000" max="5000000" step="100000" value="1000000" aria-label="매달 추가 투자금" />
+            <button class="step" type="button" data-lever="monthly" data-dir="1" aria-label="매달 투자금 늘리기">+</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card rate-card">
+        <div class="rate-head">
+          <span class="lever-label">기대 연수익률</span>
+          <button class="switch is-on" id="f-infl" type="button" role="switch" aria-checked="true">물가 2.5% 반영</button>
+        </div>
+        <div class="preset-row" id="f-presets">
+          <button class="preset" type="button" data-rate="4"><b>보수적</b><em>연 4%</em></button>
+          <button class="preset is-active" type="button" data-rate="7"><b>중립</b><em>연 7%</em></button>
+          <button class="preset" type="button" data-rate="10"><b>적극</b><em>연 10%</em></button>
+        </div>
+        <p class="rate-note" id="f-rate-note"></p>
+      </div>
+
+      <div class="card chart-card">
+        <div class="chart-head">
+          <span class="chart-name">자산 성장 vs 목표</span>
+          <span class="chart-turn" id="f-chart-span">0 ~ 40년</span>
+        </div>
+        <svg id="f-chart" viewBox="0 0 320 150" preserveAspectRatio="none" role="img" aria-label="연도별 자산 성장과 목표 자산"></svg>
+        <div class="chart-foot"><span id="f-axis-a">지금</span><span id="f-axis-b">20년</span><span id="f-axis-c">40년</span></div>
+      </div>
+
+      <h3 class="sub-title">달성 앞당기기</h3>
+      <p class="sub-desc">같은 목표를 1년이라도 줄이는 레버예요. 눌러서 바로 적용해 볼 수 있어요.</p>
+      <div class="whatif" id="f-whatif"></div>
+
+      <button class="btn btn-primary btn-goto" id="f-goto-dca" type="button">이 월 투자금으로 과거 10년 돌려보기 →</button>
+      <div class="disclaimer">가정한 수익률과 <b>4% 인출 룰</b>로 계산한 <b>참고용 시뮬레이션</b>이며 투자 권유가 아닙니다. 실제 수익률은 해마다 달라지고, 세금·수수료·물가는 더 복잡하게 움직입니다.</div>
+    </section>
+
+    <!-- ============ 탭 2 : 월급 적립식 ============ -->
+    <section class="mode" id="tab-dca">
+      <h2 class="section-title">매달 모으면 얼마가 될까?</h2>
+      <p class="section-desc">같은 돈을 예적금에 넣었을 때와, 지수·개별 종목을 매달 샀을 때를 비교합니다.</p>
+      <div class="seg-inline" id="m3-amount" role="group" aria-label="매월 투자금"></div>
+      <div class="seg-inline" id="m3-years" role="group" aria-label="기간">
+        <button type="button" data-years="3">3년</button>
+        <button type="button" data-years="5">5년</button>
+        <button type="button" data-years="10" class="is-active">10년</button>
+      </div>
+      <p class="basis-note" id="m3-basis"></p>
+      <div id="m3-result"></div>
+      <div class="disclaimer">과거 <b>연말 종가(Google Finance)</b>와 2026.12.08 현재가를 쓴 <b>재미용 시뮬레이션</b>입니다. 배당 재투자·세금·수수료를 단순 가정했고, 미래 수익을 보장하지 않습니다.</div>
+    </section>
+
+    <!-- ============ 탭 3 : 소비 vs 주식 ============ -->
+    <section class="mode" id="tab-spend">
+      <h2 class="section-title">그 돈, 주식이었다면?</h2>
+      <p class="section-desc">매일 쓰는 작은 소비를 같은 금액의 주식으로 바꿨다면 어땠을까요. 항목과 기간을 골라 보세요.</p>
+      <div class="chip-grid" id="m2-items"></div>
+      <div class="seg-inline" id="m2-years" role="group" aria-label="기간">
+        <button type="button" data-years="1">1년</button>
+        <button type="button" data-years="3" class="is-active">3년</button>
+        <button type="button" data-years="5">5년</button>
+        <button type="button" data-years="10">10년</button>
+      </div>
+      <p class="basis-note" id="m2-basis"></p>
+      <div id="m2-result"></div>
+      <div class="disclaimer">이 결과는 과거 데이터 기반 <b>재미용 시뮬레이션</b>이며 투자 권유가 아닙니다. 주가는 Google Finance 연말 종가·현재가를 그대로 쓰되, 배당·세금·수수료는 반영하지 않았습니다.</div>
+    </section>
+
+    <!-- ============ 탭 4 : 폭락장 생존 ============ -->
+    <section class="mode" id="tab-crash">
       <div id="m1-setup">
         <h2 class="section-title">어느 폭락으로 떠날까요?</h2>
         <p class="section-desc">시작 자산 <b>1,000만원</b>, 전액 투자 상태. 실제 역사의 뉴스를 보며 버틸지, 물탈지, 손절할지 직접 결정하세요.</p>
@@ -90,46 +211,11 @@
       <div id="m1-result" hidden></div>
     </section>
 
-    <!-- ============ 모드 2 : 소비 vs 주식 ============ -->
-    <section class="mode" id="mode2">
-      <h2 class="section-title">그 돈, 주식이었다면?</h2>
-      <p class="section-desc">매일 쓰는 작은 소비를 같은 금액의 주식으로 바꿨다면 어땠을까요. 항목과 기간을 골라 보세요.</p>
-      <div class="chip-grid" id="m2-items"></div>
-      <div class="seg-inline" id="m2-years" role="group" aria-label="기간">
-        <button type="button" data-years="1">1년</button>
-        <button type="button" data-years="3" class="is-active">3년</button>
-        <button type="button" data-years="5">5년</button>
-        <button type="button" data-years="10">10년</button>
-      </div>
-      <p class="basis-note" id="m2-basis"></p>
-      <div id="m2-result"></div>
-      <div class="disclaimer">이 결과는 과거 데이터 기반 <b>재미용 시뮬레이션</b>이며 투자 권유가 아닙니다. 주가는 Google Finance 연말 종가·현재가를 그대로 쓰되, 배당·세금·수수료는 반영하지 않았습니다.</div>
-    </section>
-
-    <!-- ============ 모드 3 : 월급 적립식 ============ -->
-    <section class="mode" id="mode3">
-      <h2 class="section-title">매달 모으면 얼마가 될까?</h2>
-      <p class="section-desc">같은 돈을 예적금에 넣었을 때와, 지수·개별 종목을 매달 샀을 때를 비교합니다.</p>
-      <div class="seg-inline" id="m3-amount" role="group" aria-label="매월 투자금">
-        <button type="button" data-amount="300000">30만원</button>
-        <button type="button" data-amount="500000" class="is-active">50만원</button>
-        <button type="button" data-amount="1000000">100만원</button>
-      </div>
-      <div class="seg-inline" id="m3-years" role="group" aria-label="기간">
-        <button type="button" data-years="3">3년</button>
-        <button type="button" data-years="5">5년</button>
-        <button type="button" data-years="10" class="is-active">10년</button>
-      </div>
-      <p class="basis-note" id="m3-basis"></p>
-      <div id="m3-result"></div>
-      <div class="disclaimer">과거 <b>연말 종가(Google Finance)</b>와 2026.12.08 현재가를 쓴 <b>재미용 시뮬레이션</b>입니다. 배당 재투자·세금·수수료를 단순 가정했고, 미래 수익을 보장하지 않습니다.</div>
-    </section>
-
   </main>
 
   <footer class="appfoot">
     <p>⏳ 투자 타임머신 · 프로토타입</p>
-    <p class="foot-small">모든 콘텐츠는 과거 데이터 기반 엔터테인먼트이며, 종목 추천·매매 신호·투자 자문이 아닙니다.</p>
+    <p class="foot-small">모든 콘텐츠는 가정과 과거 데이터에 기반한 엔터테인먼트이며, 종목 추천·매매 신호·투자 자문이 아닙니다.</p>
   </footer>
 </div>
 

@@ -1,124 +1,198 @@
 
-=== 0. 로드 ===
+=== 0. 로드 · 4탭 구조 ===
   ✓ title = ⏳ 투자 타임머신
-  ✓ 첫 화면: 레이아웃 오버플로 없음 (390px)
+  탭: 🎯 자유설계(free) | 📈 적립식(dca) | ☕ 소비주식(spend) | 🔥 폭락생존(crash)
+  ✓ 4탭 순서 = 자유설계 → 적립식 → 소비주식 → 폭락생존
+  ✓ 탭 라벨 4개 모두 390px 안에서 잘림/줄바꿈 없음 (텍스트 최대 84px / 버튼 84px)
+  ✓ 첫 진입 화면 = 탭1 🎯 자유설계
   ✓ 첫 화면: 필수 문구 확인
+  ✓ 탭1 첫 화면: 레이아웃 오버플로 없음 (390px)
+  📸 01-free-default.png
+  📸 01b-free-default-full.png (full)
+  📸 02-free-hero.png
+
+=== 1. 탭1 · 기본 세팅 계산 (독립 재계산 대조) ===
+  ✓ 필요 목표 자산 = 12억원
+  ✓ 생활비 표시 = 월 400만원
+  ✓ 현재 자산 표시 = 5,000만원
+  ✓ 매달 투자금 표시 = 100만원
+  ✓ 예상 달성 기간 = 약 35년 후
+  기간 부가설명: 2061년경 · 실질 수익률 연 4.4% 가정
+  ✓ 달성 예상 연도 = 2061년경 (2026 + 35.0년)
+  명목 목표: 은퇴 무렵 명목으로는 약 28억 4,743만원 (물가 연 2.5% 반영)
+  달성률: 현재 4.2% 도달 / 11억 5,000만원 남음
+  ✓ 진행률 = 현재 4.2% 도달, 남은 금액 11억 5,000만원 남음
+  ✓ 수익률 설명 = 연 7%에서 물가 2.5%를 빼면 실질 수익률 연 4.4%. 목표 자산과 자산 모두 오늘 가치로 계산해요.
+  ✓ 기본 프리셋 = 중립(연 7%)
+
+=== 2. 탭1 · 차트 (성장선 · 목표 점선 · 교차점) ===
+  {"paths": 2, "dashed": 2, "circle": 1, "labels": ["목표 12억원", "35년"], "span": "0 ~ 40년", "axis": ["지금", "20년", "40년"], "box": 150}
+  ✓ 성장 영역+라인, 목표 점선, 교차점 원 모두 렌더
+  ✓ 차트 라벨 = 목표 자산 + 달성 시점(35년)
+  📸 03-free-chart-crossing.png
+
+=== 3. 탭1 · What-If 레버 3종 ===
+  · 💰 | 매달 30만원 더 모으면 | 4년 단축 · 약 31년 후 | 적용
+  · 📈 | 기대 수익률을 연 9%로 올리면 | 6년 8개월 단축 · 약 28년 4개월 후 | 적용
+  · 🧾 | 목표 생활비를 월 50만원 낮추면 | 2년 6개월 단축 · 약 32년 6개월 후 · 목표 -1억 5,000만원 | 적용
+  ✓ What-If 카드 3종
+  ✓ 매달 30만원 더 모으면 → 4년 단축
+  ✓ 기대 수익률을 연 9%로 올리면 → 6년 8개월 단축
+  ✓ 목표 생활비를 월 50만원 낮추면 → 2년 6개월 단축
+  ✓ 생활비 -50만 목표 감소액 = 1억 5,000만원
+  📸 04-free-whatif.png
+
+--- What-If 적용 ---
+  ✓ ① 적용 → 매달 투자금 100만 → 130만원
+  ✓ ① 적용 후 기간 = 약 31년 후 (계산 일치)
+  ✓ ③ 적용 → 생활비 350만원 · 목표 10억 5,000만원
+  📸 05-free-whatif-applied.png (full)
+
+=== 4. 탭1 · 레버(슬라이더·스텝퍼·프리셋·물가토글) ===
+  ✓ 생활비 800만원 → 목표 24억원 · 약 44년 3개월 후
+  ✓ 스텝퍼 − → 월 750만원
+  ✓ 현재 자산 3억원 반영
+  ✓ 자산 스텝퍼 +500만원 → 3억 500만원
+  ✓ 세 레버 조합 반영 = 약 27년 6개월 후 (계산 일치)
+  ✓ 탭1 레버 조작 후: 레이아웃 오버플로 없음 (390px)
+  📸 06-free-levers.png (full)
+
+--- 수익률 프리셋 / 물가 토글 ---
+  ✓ 보수적 4% → 약 47년 6개월 후
+  ✓ 적극 10% → 약 19년 8개월 후 (프리셋이 기간을 앞당김)
+  ✓ 프리셋 활성 표시 = 적극
+  ✓ 물가 무시 토글 → 약 15년 9개월 후 (명목 계산, 기간 짧아짐)
+  ✓ 토글 라벨·설명이 물가 무시 상태로 바뀜
+  ✓ 탭1 물가 토글 off: 레이아웃 오버플로 없음 (390px)
+  📸 07-free-inflation-off.png
+  ✓ 물가 토글 복귀 → 약 19년 8개월 후
+
+=== 5. 탭1 → 탭2 연동 (이 월 투자금으로 과거 10년) ===
+  ✓ 탭 이동 = 📈 적립식
+  ✓ 월 투자금 연동 = 130만원 / 매달 130만원 · 10년 · 원금 1.56억원 중 10년
+  ✓ 기존 3개 + 연동 금액 = 4개 금액 버튼
+  ✓ 탭2 연동 화면: 레이아웃 오버플로 없음 (390px)
+  📸 08-free-to-dca.png
+
+=== 6. 탭2 · 월급 적립식 (3금액 × 3기간) ===
+  ✓ 탭2: 필수 문구 확인
+   30만원  3년: 최고 1,786만원 · 표 4행
+   30만원  5년: 최고 3,035만원 · 표 4행
+   30만원 10년: 최고 1.04억원 · 표 4행
+   50만원  3년: 최고 2,976만원 · 표 4행
+   50만원  5년: 최고 5,059만원 · 표 4행
+   50만원 10년: 최고 1.73억원 · 표 4행
+  100만원  3년: 최고 5,953만원 · 표 4행
+  100만원  5년: 최고 1.01억원 · 표 4행
+  100만원 10년: 최고 3.46억원 · 표 4행
+  ✓ 탭2 기준 기간·출처 표기 3종 확인
+  ✓ 막대 값 = 표 값 일치 ['7,005만원', '1.25억원', '1.64억원', '1.73억원']
+  ✓ 탭2 결과: 레이아웃 오버플로 없음 (390px)
+  📸 09-dca-500k-10y.png
+  📸 09b-dca-500k-10y-full.png (full)
+
+=== 7. 탭3 · 소비 vs 주식 (4항목 × 4기간) ===
+  ✓ 탭3: 필수 문구 확인
+  coffee    1년: 납입 144만원 → 166만원 (+15.5%)
+  coffee    3년: 납입 432만원 → 462만원 (+6.9%)
+  coffee    5년: 납입 720만원 → 696만원 (-3.4%)
+  coffee   10년: 납입 1,440만원 → 2,064만원 (+43.4%)
+  iphone    1년: 납입 78만원 → 90만원 (+14.9%)
+  iphone    3년: 납입 234만원 → 323만원 (+37.9%)
+  iphone    5년: 납입 390만원 → 561만원 (+43.8%)
+  iphone   10년: 납입 780만원 → 3,502만원 (+349.0%)
+  ott       1년: 납입 20만원 → 16만원 (-21.5%)
+  ott       3년: 납입 61만원 → 68만원 (+10.5%)
+  ott       5년: 납입 102만원 → 101만원 (-1.1%)
+  ott      10년: 납입 204만원 → 495만원 (+142.7%)
+  chicken   1년: 납입 120만원 → 143만원 (+19.5%)
+  chicken   3년: 납입 360만원 → 468만원 (+30.0%)
+  chicken   5년: 납입 600만원 → 776만원 (+29.3%)
+  chicken  10년: 납입 1,200만원 → 1,891만원 (+57.5%)
+  ✓ 탭3 기준 기간·출처 표기 4종 확인
+  ✓ 탭3 결과: 레이아웃 오버플로 없음 (390px)
+  📸 10-spend-coffee-3y.png
+  📸 10b-spend-coffee-3y-full.png (full)
+  ✓ 공유 모달: ☕ 스타벅스 매일 1잔 → 스타벅스
+  📸 11-spend-share.png
+
+=== 8. 탭4 · 폭락장 생존 ===
+  ✓ 탭4: 필수 문구 확인
   ✓ 시나리오 카드 3개
-  📸 01-mode1-scenarios.png
+  ✓ 탭4 시나리오 목록: 레이아웃 오버플로 없음 (390px)
+  📸 12-crash-scenarios.png
+  ✓ 탭4 턴1: 필수 문구 확인
+  턴 표시 = 1 / 6 / 자산 953만원
+  📸 13-crash-turn1.png
+  ✓ 탭4 피드백: 레이아웃 오버플로 없음 (390px)
+  📸 14-crash-feedback.png
 
-=== 1. 모드1 · 2020 코로나 완주(전부 버티기) ===
-  ✓ 턴1: 필수 문구 확인
-  ✓ 턴 표시 = 1 / 6
-  ✓ 현재 자산 = 953만원 / 수익률 -4.7%
-  📸 02-mode1-turn1.png
-  ✓ 턴1 피드백: 레이아웃 오버플로 없음 (390px)
-  📸 03-mode1-feedback.png
-  turn 1: 멘탈 86 / 자산 872만원
-  turn 2: 멘탈 67 / 자산 811만원
-  turn 3: 멘탈 50 / 자산 732만원
-  turn 4: 멘탈 29 / 자산 705만원
-  turn 5: 멘탈 17 / 자산 661만원
-  turn 6: 멘탈 1 / 자산 -
-  ✓ 결과 화면 진입 (등급/에필로그 표시)
-  ✓ 결과 자산 = 661만원
-  ✓ 결과 화면: 레이아웃 오버플로 없음 (390px)
-  📸 04-mode1-result.png
-  📸 04b-mode1-result-full.png (full)
-
-=== 2. 모드1 · 물타기 3회 소진 + 손절→광고→무르기 ===
-  ✓ 물타기 후 투입 = 투입 1,200만원
+--- 물타기 3회 소진 + 손절→광고→무르기 ---
   ✓ 물타기 3회 소진 → 버튼 비활성
-  📸 05-mode1-dilute-limit.png
+  📸 15-crash-dilute-limit.png
   ✓ 손절 후 보상형 광고 버튼 노출
   ✓ 광고 모달: 레이아웃 오버플로 없음 (390px)
-  📸 06-mode1-ad-modal.png
-  ✓ 모달 문구 = 광고 보고 손절 무르기
-  ✓ 카운트다운 = 광고 재생 중… 2
-  ✓ 보상 버튼 = 보상 받기 ✨
+  📸 16-crash-ad-modal.png
+  ✓ 광고 3초 재생 → 보상 버튼 = 보상 받기 ✨
   ✓ 손절 무르기 후 투입 = 투입 1,600만원
-  📸 07-mode1-ad-restored.png
-  ✓ 무른 뒤 다음 턴 정상 진행 = 5 / 6
+  ✓ 손절 무르기 후: 레이아웃 오버플로 없음 (390px)
+  📸 17-crash-ad-restored.png
+  ✓ 무른 뒤 다음 턴 정상 진행 = 6 / 6
 
-=== 3. 모드1 · 멘탈 붕괴 경로 (2022 전부 버티기) ===
-  2022 turn 1: 멘탈 71
-  2022 turn 2: 멘탈 51
-  2022 turn 3: 멘탈 28
-  2022 turn 4: 멘탈 31
-  2022 turn 5: 멘탈 0
-  ✓ 멘탈 0 → 강제 매도 & 등급 F 확인
-  📸 08-mode1-collapse.png
+--- 2020 완주(전부 버티기) → 결과 ---
+  ✓ 결과 화면 진입 (등급/에필로그) · 1,155만원
+  ✓ 탭4 결과: 레이아웃 오버플로 없음 (390px)
+  📸 18-crash-result.png
+  📸 18b-crash-result-full.png (full)
 
-=== 4. 모드1 · 2024 블랙먼데이 (손절 후 관망) ===
+--- 2022 멘탈 붕괴 경로 ---
+  2022 멘탈 71
+  2022 멘탈 51
+  2022 멘탈 28
+  2022 멘탈 31
+  2022 멘탈 0
+  ✓ 멘탈 0 → 강제 매도 & 등급 F
+  📸 19-crash-collapse.png
+
+--- 2024 블랙먼데이 (손절 후 관망) ---
   ✓ 매도 후 선택지 = 관망하기
   ✓ 2024 시나리오 결과 진입
-  📸 09-mode1-black2024-result.png
+  📸 20-crash-black2024-result.png
 
-=== 5. 모드2 · 4항목 × 4기간 ===
-  ✓ 모드2 첫 화면: 레이아웃 오버플로 없음 (390px)
-  ✓ 모드2: 필수 문구 확인
-  coffee    1년: 납입    144만원 →    166만원 (+15.5%)
-  coffee    3년: 납입    432만원 →    462만원 (+6.9%)
-  coffee    5년: 납입    720만원 →    696만원 (-3.4%)
-  coffee   10년: 납입  1,440만원 →  2,064만원 (+43.4%)
-  iphone    1년: 납입     78만원 →     90만원 (+14.9%)
-  iphone    3년: 납입    234만원 →    323만원 (+37.9%)
-  iphone    5년: 납입    390만원 →    561만원 (+43.8%)
-  iphone   10년: 납입    780만원 →  3,502만원 (+349.0%)
-  ott       1년: 납입     20만원 →     16만원 (-21.5%)
-  ott       3년: 납입     61만원 →     68만원 (+10.5%)
-  ott       5년: 납입    102만원 →    101만원 (-1.1%)
-  ott      10년: 납입    204만원 →    495만원 (+142.7%)
-  chicken   1년: 납입    120만원 →    143만원 (+19.5%)
-  chicken   3년: 납입    360만원 →    468만원 (+30.0%)
-  chicken   5년: 납입    600만원 →    776만원 (+29.3%)
-  chicken  10년: 납입  1,200만원 →  1,891만원 (+57.5%)
-  ✓ 모드2 기준 기간·출처 표기 4종 확인
-  ✓ 모드2 결과: 레이아웃 오버플로 없음 (390px)
-  📸 10-mode2-coffee-3y.png
-  📸 10b-mode2-coffee-3y-full.png (full)
-  📸 10c-mode2-coffee-10y.png
-  ✓ 공유 모달: ☕ 스타벅스 매일 1잔 → 스타벅스
-  📸 11-mode2-share.png
+=== 9. 탭 왕복 상태 유지 ===
+  ✓ 탭1로 돌아와도 레버 상태 유지 (월 750만원)
+  ✓ 탭4 상태 유지
+  ✓ 탭 왕복 후 탭1: 레이아웃 오버플로 없음 (390px)
 
-=== 6. 모드3 · 3금액 × 3기간 ===
-  ✓ 모드3 첫 화면: 레이아웃 오버플로 없음 (390px)
-  ✓ 모드3: 필수 문구 확인
-   30만원  3년: 최고  1,786만원 · 표 4행
-   30만원  5년: 최고  3,035만원 · 표 4행
-   30만원 10년: 최고   1.04억원 · 표 4행
-   50만원  3년: 최고  2,976만원 · 표 4행
-   50만원  5년: 최고  5,059만원 · 표 4행
-   50만원 10년: 최고   1.73억원 · 표 4행
-  100만원  3년: 최고  5,953만원 · 표 4행
-  100만원  5년: 최고   1.01억원 · 표 4행
-  100만원 10년: 최고   3.46억원 · 표 4행
-  ✓ 모드3 기준 기간·출처 표기 3종 확인
-  ✓ 막대 값 = 표 값 일치 ['7,005만원', '1.25억원', '1.64억원', '1.73억원']
-  ✓ 모드3 결과: 레이아웃 오버플로 없음 (390px)
-  📸 12-mode3-500k-10y.png
-  📸 12b-mode3-500k-10y-full.png (full)
-
-=== 7. 콘솔/페이지 에러 ===
+=== 10. 콘솔/페이지 에러 ===
   ✓ 페이지 에러 0건
   ✓ 콘솔 에러 0건
 
-=== 스크린샷 ===
-  /workspace/projects/invest-timemachine/screenshots/01-mode1-scenarios.png
-  /workspace/projects/invest-timemachine/screenshots/02-mode1-turn1.png
-  /workspace/projects/invest-timemachine/screenshots/03-mode1-feedback.png
-  /workspace/projects/invest-timemachine/screenshots/04-mode1-result.png
-  /workspace/projects/invest-timemachine/screenshots/04b-mode1-result-full.png
-  /workspace/projects/invest-timemachine/screenshots/05-mode1-dilute-limit.png
-  /workspace/projects/invest-timemachine/screenshots/06-mode1-ad-modal.png
-  /workspace/projects/invest-timemachine/screenshots/07-mode1-ad-restored.png
-  /workspace/projects/invest-timemachine/screenshots/08-mode1-collapse.png
-  /workspace/projects/invest-timemachine/screenshots/09-mode1-black2024-result.png
-  /workspace/projects/invest-timemachine/screenshots/10-mode2-coffee-3y.png
-  /workspace/projects/invest-timemachine/screenshots/10b-mode2-coffee-3y-full.png
-  /workspace/projects/invest-timemachine/screenshots/10c-mode2-coffee-10y.png
-  /workspace/projects/invest-timemachine/screenshots/11-mode2-share.png
-  /workspace/projects/invest-timemachine/screenshots/12-mode3-500k-10y.png
-  /workspace/projects/invest-timemachine/screenshots/12b-mode3-500k-10y-full.png
+=== 스크린샷 (24장) ===
+  /workspace/projects/invest-timemachine/screenshots/01-free-default.png
+  /workspace/projects/invest-timemachine/screenshots/01b-free-default-full.png
+  /workspace/projects/invest-timemachine/screenshots/02-free-hero.png
+  /workspace/projects/invest-timemachine/screenshots/03-free-chart-crossing.png
+  /workspace/projects/invest-timemachine/screenshots/04-free-whatif.png
+  /workspace/projects/invest-timemachine/screenshots/05-free-whatif-applied.png
+  /workspace/projects/invest-timemachine/screenshots/06-free-levers.png
+  /workspace/projects/invest-timemachine/screenshots/07-free-inflation-off.png
+  /workspace/projects/invest-timemachine/screenshots/08-free-to-dca.png
+  /workspace/projects/invest-timemachine/screenshots/09-dca-500k-10y.png
+  /workspace/projects/invest-timemachine/screenshots/09b-dca-500k-10y-full.png
+  /workspace/projects/invest-timemachine/screenshots/10-spend-coffee-3y.png
+  /workspace/projects/invest-timemachine/screenshots/10b-spend-coffee-3y-full.png
+  /workspace/projects/invest-timemachine/screenshots/11-spend-share.png
+  /workspace/projects/invest-timemachine/screenshots/12-crash-scenarios.png
+  /workspace/projects/invest-timemachine/screenshots/13-crash-turn1.png
+  /workspace/projects/invest-timemachine/screenshots/14-crash-feedback.png
+  /workspace/projects/invest-timemachine/screenshots/15-crash-dilute-limit.png
+  /workspace/projects/invest-timemachine/screenshots/16-crash-ad-modal.png
+  /workspace/projects/invest-timemachine/screenshots/17-crash-ad-restored.png
+  /workspace/projects/invest-timemachine/screenshots/18-crash-result.png
+  /workspace/projects/invest-timemachine/screenshots/18b-crash-result-full.png
+  /workspace/projects/invest-timemachine/screenshots/19-crash-collapse.png
+  /workspace/projects/invest-timemachine/screenshots/20-crash-black2024-result.png
 
 === 결과 ===
 ALL PASS
