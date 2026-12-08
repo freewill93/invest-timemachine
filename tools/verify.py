@@ -291,7 +291,7 @@ def main():
         else:
             fail("슬라이더가 %d개 남아 있음" % n_range)
         fields = page.eval_on_selector_all(
-            "#tab-free input.num",
+            "#tab-free input.num:not(.num-age)",
             "els => els.map(e => ({id: e.id, type: e.type, im: e.getAttribute('inputmode'), pat: e.getAttribute('pattern'), val: e.value}))")
         note("  입력 필드: " + json.dumps(fields, ensure_ascii=False))
         if len(fields) != 5:
@@ -455,12 +455,203 @@ def main():
             fail("투자금 스텝퍼 − 실패: %r" % page.input_value("#f-monthly"))
         overflow(page, "탭1 검증·스텝퍼 후")
 
+        note("\n=== 3b. 탭1 · 가구 구성 · 나이 → 권장 생활비 ===")
+        prof = page.evaluate("""() => ({
+            sum: document.querySelector('#f-profile-sum').textContent,
+            hh: Array.from(document.querySelectorAll('#f-household .hh')).map(b => ({id: b.dataset.hh, on: b.classList.contains('is-active'), t: b.textContent, w: Math.round(b.getBoundingClientRect().width), sw: b.scrollWidth})),
+            age: document.querySelector('#f-age').value,
+            ageAttr: {im: document.querySelector('#f-age').getAttribute('inputmode'), pat: document.querySelector('#f-age').getAttribute('pattern'), type: document.querySelector('#f-age').type},
+            min: document.querySelector('#f-rec-min').textContent,
+            proper: document.querySelector('#f-rec-proper').textContent,
+            band: document.querySelector('#f-rec-band').textContent,
+            note: document.querySelector('#f-age-note').textContent,
+            hint: document.querySelector('#f-living-hint').textContent,
+            ctx: document.querySelector('#f-hero-ctx').textContent
+        })""")
+        note("  " + json.dumps(prof, ensure_ascii=False))
+        if prof["ctx"] == "부부 2인 · 만 40세 · 월 생활비 400만원 기준":
+            ok("히어로 조건 줄 = " + prof["ctx"])
+        else:
+            fail("히어로 조건 줄 이상: " + prof["ctx"])
+        if len(prof["hh"]) == 4 and [h["id"] for h in prof["hh"]] == ["single", "couple", "three", "four"]:
+            ok("가구 구성 4종 (1인 가구·부부 2인·3인 가족·4인 이상)")
+        else:
+            fail("가구 구성 칩 이상: " + json.dumps(prof["hh"], ensure_ascii=False))
+        if any(h["sw"] > h["w"] + 1 for h in prof["hh"]):
+            fail("가구 칩 라벨이 버튼 폭을 넘침: " + json.dumps(prof["hh"], ensure_ascii=False))
+        else:
+            ok("가구 칩 4개 모두 한 줄에 들어감 (최대 %dpx / 버튼 %dpx)" % (max(h["sw"] for h in prof["hh"]), prof["hh"][0]["w"]))
+        if prof["hh"][1]["on"] and prof["sum"] == "부부 2인 · 만 40세":
+            ok("기본 조건 = 부부 2인 · 만 40세")
+        else:
+            fail("기본 가구/나이 이상: %r / %r" % (prof["hh"], prof["sum"]))
+        if prof["age"] == "40" and prof["ageAttr"]["im"] == "numeric" and prof["ageAttr"]["pat"] == "[0-9]*" and prof["ageAttr"]["type"] == "text":
+            ok("나이 입력 = type=text · inputmode=numeric · pattern=[0-9]* · 기본 40세")
+        else:
+            fail("나이 입력 속성 이상: " + json.dumps(prof["ageAttr"], ensure_ascii=False))
+        if prof["min"] == "248만원" and prof["proper"] == "350만원" and prof["band"] == "활동기":
+            ok("부부 2인 권장 = 최소 248만원 · 적정 350만원 (활동기)")
+        else:
+            fail("기본 권장값 이상: %r / %r / %r" % (prof["min"], prof["proper"], prof["band"]))
+        if "국민연금 개시(만 65세)까지 25년" in prof["note"]:
+            ok("나이 안내 = " + prof["note"])
+        else:
+            fail("나이 안내 이상: " + prof["note"])
+        shot(page, "26-free-profile.png", el="#f-profile")
+
+        for hh, name, mn, pr in [("single", "1인 가구", 136, 192), ("three", "3인 가족", 310, 420),
+                                 ("four", "4인 이상", 360, 480), ("couple", "부부 2인", 248, 350)]:
+            page.click('#f-household .hh[data-hh="%s"]' % hh)
+            page.wait_for_timeout(200)
+            got = page.evaluate("""() => ({
+                min: document.querySelector('#f-rec-min').textContent,
+                proper: document.querySelector('#f-rec-proper').textContent,
+                title: document.querySelector('#f-rec-title').textContent,
+                sum: document.querySelector('#f-profile-sum').textContent,
+                hint: document.querySelector('#f-living-hint').textContent,
+                rows: Array.from(document.querySelectorAll('#f-rank .rl')).map(e => e.innerText.replace(/\\n/g, ' | '))
+            })""")
+            if got["min"] == won(mn * MAN) and got["proper"] == won(pr * MAN) \
+                    and name in got["title"] and got["sum"] == name + " · 만 40세":
+                ok("%s 권장 = 최소 %s · 적정 %s (요약·안내 문구 연동)" % (name, got["min"], got["proper"]))
+            else:
+                fail("%s 권장값 이상: %s" % (name, json.dumps(got, ensure_ascii=False)))
+            if ("월 " + won(mn * MAN)) in got["rows"][1] and ("월 " + won(pr * MAN)) in got["rows"][2]:
+                ok("  └ 상위 %% 카드 최소/적정 줄도 %s 기준으로 갱신" % name)
+            else:
+                fail("  └ 상위 % 카드 생활비 줄 미반영: " + str(got["rows"]))
+            if won(mn * MAN) in got["hint"] and won(pr * MAN) in got["hint"]:
+                ok("  └ 생활비 입력 아래 권장 안내 = " + got["hint"])
+            else:
+                fail("  └ 생활비 권장 안내 이상: " + got["hint"])
+
+        note("\n--- 권장 생활비 원터치 적용 ---")
+        page.locator('#f-rec .rec-chip[data-rec="proper"]').click()
+        page.wait_for_timeout(260)
+        pRec = fparams(3500000, pension=1500000)
+        if page.input_value("#f-living") == "350":
+            ok("‘적정 350만원 적용’ → 목표 생활비 입력 350만원")
+        else:
+            fail("권장 적용 후 생활비 입력 이상: %r" % page.input_value("#f-living"))
+        expect(page, "#f-target", wonk(pRec["target"]), "권장 적용 후 목표")
+        if page.evaluate("document.querySelector('#f-rec .rec-chip[data-rec=\"proper\"]').classList.contains('is-applied')"):
+            ok("적용된 칩 = ‘적용됨’ 상태 표시")
+        else:
+            fail("적용 칩 상태 표시 없음")
+        page.locator('#f-rec .rec-chip[data-rec="min"]').click()
+        page.wait_for_timeout(240)
+        if page.input_value("#f-living") == "248":
+            ok("‘최소 248만원 적용’ → 248만원 · 목표 %s" % page.inner_text("#f-target"))
+        else:
+            fail("최소 권장 적용 실패: %r" % page.input_value("#f-living"))
+        expect(page, "#f-target", wonk(fparams(2480000, pension=1500000)["target"]), "최소 권장 적용 목표")
+        set_money(page, "living", 400)
+        page.wait_for_timeout(150)
+
+        note("\n--- 나이 보정(만 75세 이상 ×0.85) + 은퇴 나이 ---")
+        page.fill("#f-age", "75")
+        blur(page)
+        page.wait_for_timeout(250)
+        a75 = page.evaluate("""() => ({
+            min: document.querySelector('#f-rec-min').textContent,
+            proper: document.querySelector('#f-rec-proper').textContent,
+            band: document.querySelector('#f-rec-band').textContent,
+            recNote: document.querySelector('#f-rec-note').textContent,
+            retire: document.querySelector('#f-retire').textContent,
+            warn: document.querySelector('#f-retire').classList.contains('is-warn'),
+            note: document.querySelector('#f-age-note').textContent,
+            sum: document.querySelector('#f-profile-sum').textContent
+        })""")
+        note("  " + json.dumps(a75, ensure_ascii=False))
+        mn75 = int(math.floor(248 * 0.85 + 0.5))
+        pr75 = int(math.floor(350 * 0.85 + 0.5))
+        if a75["min"] == won(mn75 * MAN) and a75["proper"] == won(pr75 * MAN) and a75["band"] == "만 75세 이상":
+            ok("만 75세 → 권장 최소 %s · 적정 %s (활동기 ×0.85)" % (a75["min"], a75["proper"]))
+        else:
+            fail("75세 보정 이상: %s" % json.dumps(a75, ensure_ascii=False))
+        if "나이 보정 적용" in a75["recNote"] and a75["sum"] == "부부 2인 · 만 75세":
+            ok("보정 근거 문구·요약 갱신 = " + a75["recNote"])
+        else:
+            fail("보정 근거/요약 이상: %r / %r" % (a75["recNote"], a75["sum"]))
+        if a75["retire"] == "만 101세에야 은퇴 — 너무 늦어요" and a75["warn"]:
+            ok("나이 75세 → 은퇴 시점 경고 = " + a75["retire"])
+        else:
+            fail("75세 은퇴 경고 이상: %r / warn=%s" % (a75["retire"], a75["warn"]))
+        overflow(page, "탭1 만 75세")
+        shot(page, "27-free-age75.png", el="#f-profile")
+
+        page.fill("#f-age", "30")
+        blur(page)
+        page.wait_for_timeout(250)
+        retAge = int(math.floor(30 + m0 / 12))
+        a30 = page.evaluate("""() => ({
+            retire: document.querySelector('#f-retire').textContent,
+            bridge: document.querySelector('#f-bridge').textContent,
+            bridgeShown: !document.querySelector('#f-bridge').hidden,
+            note: document.querySelector('#f-age-note').textContent
+        })""")
+        if a30["retire"] == "만 %d세에 은퇴 가능" % retAge:
+            ok("나이 30세 → %s (%.1f년 후)" % (a30["retire"], m0 / 12))
+        else:
+            fail("은퇴 나이 계산 불일치: %r (기대 만 %d세)" % (a30["retire"], retAge))
+        if a30["bridgeShown"] and ("그 전 %d년" % (65 - retAge)) in a30["bridge"]:
+            ok("국민연금 개시 전 공백 경고 = " + a30["bridge"])
+        else:
+            fail("연금 공백 경고 이상: %s" % json.dumps(a30, ensure_ascii=False))
+        if "국민연금 개시(만 65세)까지 35년" in a30["note"]:
+            ok("나이 안내 갱신 = " + a30["note"])
+        else:
+            fail("나이 안내 미갱신: " + a30["note"])
+        overflow(page, "탭1 만 30세")
+        shot(page, "28-free-age30-bridge.png", el=".free-hero")
+
+        page.fill("#f-age", "90")
+        page.wait_for_timeout(200)
+        msg = page.inner_text("#f-age-msg")
+        if msg == "20~75세 사이로 입력해 주세요" and page.evaluate("document.querySelector('#f-age').closest('.numfield').classList.contains('is-error')"):
+            ok("나이 90세 입력 중 인라인 오류 = " + msg)
+        else:
+            fail("나이 범위 오류 안내 이상: %r" % msg)
+        blur(page)
+        page.wait_for_timeout(220)
+        if page.input_value("#f-age") == "75" and "만 75세로 맞췄어요" in page.inner_text("#f-age-msg"):
+            ok("blur 시 75세로 보정 + 안내")
+        else:
+            fail("나이 보정 실패: %r / %r" % (page.input_value("#f-age"), page.inner_text("#f-age-msg")))
+        page.fill("#f-age", "")
+        blur(page)
+        page.wait_for_timeout(200)
+        if page.input_value("#f-age") == "75" and "되돌렸어요" in page.inner_text("#f-age-msg"):
+            ok("빈 나이 → 직전 값 복원 (" + page.inner_text("#f-age-msg") + ")")
+        else:
+            fail("빈 나이 복원 실패: %r" % page.input_value("#f-age"))
+        page.click('[data-agestep="-1"]')
+        page.wait_for_timeout(180)
+        if page.input_value("#f-age") == "74":
+            ok("나이 스텝퍼 − → 74세")
+        else:
+            fail("나이 스텝퍼 실패: %r" % page.input_value("#f-age"))
+        page.click('[data-agestep="1"]')
+        page.wait_for_timeout(180)
+
+        page.fill("#f-age", "40")
+        blur(page)
+        page.click('#f-household .hh[data-hh="couple"]')
+        page.wait_for_timeout(260)
+        expect(page, "#f-target", wonk(p0["target"]), "기본 조건 복귀 목표")
+        expect(page, "#f-retire", "만 66세에 은퇴 가능", "기본 은퇴 나이")
+        if page.evaluate("document.querySelector('#f-bridge').hidden"):
+            ok("은퇴 나이 ≥ 65세 → 연금 공백 경고 숨김")
+        else:
+            fail("공백 경고가 남아 있음")
+
         note("\n=== 4. 탭1 · ? 도움말 바텀시트 4종 ===")
         want = {
             "living": ("목표 생활비", "오늘 물가(현재가치) 기준으로 입력하세요"),
             "target": ("4% 룰 · 목표 자산", "연 부족분 × 25배"),
-            "pension": ("연금 · 주택연금", "60~65세 개시"),
+            "pension": ("연금 · 주택연금", "국민연금은 만 65세부터 나옵니다"),
             "rank": ("상위 % 비교 기준", "2025 국가데이터처 가계금융복지조사"),
+            "profile": ("가구·나이와 권장 생활비", "1인 가구 최소 136만·적정 192만원"),
         }
         for key, (title, body) in want.items():
             page.click('[data-help="%s"]' % key)
@@ -498,16 +689,16 @@ def main():
         note("\n=== 5. 탭1 · 내 노후는 상위 몇 %? (독립 검산) ===")
         bars = page.eval_on_selector_all("#f-rank .rl", "els => els.map(e => e.innerText.replace(/\\n/g, ' | '))")
         note("  생활비 비교: " + str(bars))
-        if len(bars) == 4 and "평균 조달" in bars[0] and "최소 생활비" in bars[1] and "적정 생활비" in bars[2] and "내 목표" in bars[3]:
-            ok("생활비 4줄 비교 = 평균 조달 230 · 최소 248 · 적정 350 · 내 목표")
+        if len(bars) == 4 and "내 연금" in bars[0] and "최소 생활비" in bars[1] and "적정 생활비" in bars[2] and "내 목표" in bars[3]:
+            ok("생활비 4줄 비교 = 내 연금 150 · 최소 248 · 적정 350 · 내 목표")
         else:
             fail("생활비 비교 줄 이상: " + str(bars))
-        if "월 230만원" in bars[0] and "월 248만원" in bars[1] and "월 350만원" in bars[2] and "월 400만원" in bars[3]:
-            ok("KB골든라이프 값(230/248/350만원) + 내 목표 400만원 표기")
+        if "월 150만원" in bars[0] and "월 248만원" in bars[1] and "월 350만원" in bars[2] and "월 400만원" in bars[3]:
+            ok("부부 2인 기준값(최소 248/적정 350만원) + 내 연금 150 + 내 목표 400만원 표기")
         else:
             fail("생활비 값 표기 이상: " + str(bars))
         verdict = page.inner_text("#f-rank .rk-verdict")
-        exp_verdict = "적정생활비(월 350만원)보다 월 50만원 높아요"
+        exp_verdict = "부부 2인 적정생활비(월 350만원)보다 월 50만원 높아요"
         if verdict.strip() == exp_verdict:
             ok("생활비 위치 문장 = " + verdict)
         else:
@@ -862,7 +1053,7 @@ def main():
         shot(page, "08-free-to-dca.png")
 
         note("\n=== 13. 탭2 · 월급 적립식 (3금액 × 3기간) ===")
-        has_text(page, "탭2", ["매달 모으면 얼마가 될까?", "예적금", "S&P 500", "나스닥 100", "삼성전자"])
+        has_text(page, "탭2", ["그때부터 모았다면", "예적금", "S&P 500", "나스닥 100", "삼성전자"])
         seen3 = set()
         for a in ["300000", "500000", "1000000"]:
             page.click('#m3-amount button[data-amount="%s"]' % a)
@@ -881,9 +1072,76 @@ def main():
                 note("  %3d만원 %2s년: 최고 %s · 표 %d행" % (int(a) // 10000, y, big, rows))
         if len(seen3) == 3:
             ok("탭2 기준 기간·출처 표기 3종 확인")
+
+        note("\n--- 탭2 타임머신 배너 (기간·금액 연동) ---")
+        SPX = {2016: 2238.83, 2021: 4769.83, 2023: 4769.83, 2026: 7222.54}
         page.click('#m3-amount button[data-amount="500000"]')
         page.click('#m3-years button[data-years="10"]')
-        page.wait_for_timeout(350)
+        page.wait_for_timeout(320)
+
+        def tm2():
+            return page.evaluate("""() => ({
+                span: document.querySelector('#m3-span').textContent,
+                head: document.querySelector('#m3-head').textContent,
+                start: document.querySelector('#m3-start-lbl').textContent,
+                end: document.querySelector('#m3-end-lbl').textContent,
+                count: document.querySelector('#m3-count').textContent,
+                eyebrow: document.querySelector('#m3-result .result-eyebrow').textContent,
+                hero: document.querySelector('#m3-result .result-hero').textContent,
+                spark: {paths: document.querySelectorAll('#m3-spark path').length,
+                        circle: document.querySelectorAll('#m3-spark circle').length,
+                        move: document.querySelector('#m3-spark-move').textContent}
+            })""")
+
+        t10 = tm2()
+        note("  " + json.dumps(t10, ensure_ascii=False))
+        if t10["span"] == "2016.12 → 2026.12" and t10["start"] == "2016.12" and "2026.12.08" in t10["end"]:
+            ok("10년 배너 = 2016.12 → 2026.12 · 종료 %s" % t10["end"])
+        else:
+            fail("10년 배너 기간 이상: %s" % json.dumps(t10, ensure_ascii=False))
+        if t10["head"] == "10년 전으로 돌아가 매달 50만원씩 모았다면?":
+            ok("10년 배너 카피 = " + t10["head"])
+        else:
+            fail("10년 배너 카피 이상: " + t10["head"])
+        if t10["count"] == "120회 납입" and "2016.12 → 2026.12 · 120회 납입" in t10["eyebrow"]:
+            ok("배너·결과 카드 납입 횟수 일치 = 120회")
+        else:
+            fail("납입 횟수 표기 이상: %r / %r" % (t10["count"], t10["eyebrow"]))
+        if "지금 내 손에" in t10["hero"]:
+            ok("결과 카드 히어로 = " + t10["hero"])
+        else:
+            fail("결과 카드 히어로 이상: " + t10["hero"])
+        exp_move = (SPX[2026] / SPX[2016] - 1) * 100
+        exp_txt = ("+" if exp_move > 0 else "") + "%.1f%%" % exp_move
+        if t10["spark"]["paths"] == 2 and t10["spark"]["circle"] == 1 and t10["spark"]["move"] == exp_txt:
+            ok("10년 미니 차트 = 영역+라인+끝점 · S&P 변화 %s (독립 계산 일치)" % exp_txt)
+        else:
+            fail("10년 미니 차트 이상: %s (기대 %s)" % (json.dumps(t10["spark"], ensure_ascii=False), exp_txt))
+
+        page.click('#m3-years button[data-years="3"]')
+        page.wait_for_timeout(300)
+        t3 = tm2()
+        note("  " + json.dumps(t3, ensure_ascii=False))
+        if t3["span"] == "2023.12 → 2026.12" and t3["head"].startswith("3년 전으로 돌아가") \
+                and t3["count"] == "36회 납입" and "2023.12 → 2026.12 · 36회 납입" in t3["eyebrow"]:
+            ok("3년 선택 → 배너·결과 카드가 2023.12 기준으로 동시 갱신 (36회)")
+        else:
+            fail("3년 배너 연동 이상: %s" % json.dumps(t3, ensure_ascii=False))
+        page.click('#m3-amount button[data-amount="1000000"]')
+        page.wait_for_timeout(280)
+        tAmt = tm2()
+        if "매달 100만원씩 모았다면?" in tAmt["head"]:
+            ok("금액 변경 → 배너 카피도 함께 갱신 = " + tAmt["head"])
+        else:
+            fail("금액 연동 카피 이상: " + tAmt["head"])
+        if "매달 100만원씩 모아 지금 내 손에" in tAmt["hero"]:
+            ok("결과 카드 히어로 금액도 갱신 = " + tAmt["hero"])
+        else:
+            fail("결과 카드 금액 불일치: " + tAmt["hero"])
+        overflow(page, "탭2 타임머신 배너")
+        page.click('#m3-amount button[data-amount="500000"]')
+        page.click('#m3-years button[data-years="10"]')
+        page.wait_for_timeout(320)
         bars = page.locator(".bar-val").all_inner_texts()
         cells = page.locator("table.cmp tbody tr td:nth-child(3)").all_inner_texts()
         if bars == cells:
@@ -898,7 +1156,7 @@ def main():
         note("\n=== 14. 탭3 · 소비 vs 주식 (4항목 × 4기간) ===")
         page.click('.seg-item[data-tab="spend"]')
         page.wait_for_timeout(250)
-        has_text(page, "탭3", ["그 돈, 주식이었다면?", "재미용 시뮬레이션이며 투자 권유가 아닙니다", "2026.12.08 현재가", "Google Finance"])
+        has_text(page, "탭3", ["그 소비, 주식이었다면", "재미용 시뮬레이션이며 투자 권유가 아닙니다", "2026.12.08 현재가", "Google Finance"])
         seen2 = set()
         for item in ["coffee", "iphone", "ott", "chicken"]:
             page.click('[data-item="%s"]' % item)
@@ -917,6 +1175,55 @@ def main():
                 note("  %-8s %2s년: 납입 %s → %s (%s)" % (item, y, inv, big, ret))
         if len(seen2) == 4:
             ok("탭3 기준 기간·출처 표기 4종 확인")
+
+        note("\n--- 탭3 타임머신 배너 (항목·기간 연동) ---")
+
+        def tm2spend():
+            return page.evaluate("""() => ({
+                span: document.querySelector('#m2-span').textContent,
+                head: document.querySelector('#m2-head').textContent,
+                sub: document.querySelector('#m2-banner .tm-sub').textContent,
+                count: document.querySelector('#m2-count').textContent,
+                eyebrow: document.querySelector('#m2-result .result-eyebrow').textContent,
+                hero: document.querySelector('#m2-result .result-hero').textContent
+            })""")
+
+        page.click('[data-item="coffee"]')
+        page.click('#m2-years button[data-years="3"]')
+        page.wait_for_timeout(320)
+        s3 = tm2spend()
+        note("  " + json.dumps(s3, ensure_ascii=False))
+        if s3["span"] == "2023.12 → 2026.12" and s3["head"] == "3년 전부터 커피값 대신 스타벅스 주식을 샀다면":
+            ok("소비주식 배너 = 2023.12 → 2026.12 · " + s3["head"])
+        else:
+            fail("소비주식 배너 이상: %s" % json.dumps(s3, ensure_ascii=False))
+        if s3["sub"] == "지금 내 손엔 얼마?" and s3["count"] == "36회 납입":
+            ok("타임슬립 문장 + 36회 납입 표기")
+        else:
+            fail("타임슬립 문장/납입 표기 이상: %r / %r" % (s3["sub"], s3["count"]))
+        if "2023.12 → 2026.12 · 36회 납입" in s3["eyebrow"] and "지금 내 손에" in s3["hero"]:
+            ok("결과 카드 = " + s3["eyebrow"] + " / " + s3["hero"])
+        else:
+            fail("결과 카드 기간/히어로 이상: %r / %r" % (s3["eyebrow"], s3["hero"]))
+        page.click('#m2-years button[data-years="10"]')
+        page.wait_for_timeout(300)
+        s10 = tm2spend()
+        if s10["span"] == "2016.12 → 2026.12" and s10["head"].startswith("10년 전부터") and "120회 납입" in s10["eyebrow"]:
+            ok("10년 선택 → 배너·결과 카드 2016.12 기준으로 동시 갱신")
+        else:
+            fail("10년 배너 연동 이상: %s" % json.dumps(s10, ensure_ascii=False))
+        page.click('[data-item="iphone"]')
+        page.wait_for_timeout(280)
+        sIp = tm2spend()
+        if "아이폰값 대신 애플 주식을 샀다면" in sIp["head"]:
+            ok("항목 변경 → 배너 카피 갱신 = " + sIp["head"])
+        else:
+            fail("항목 연동 카피 이상: " + sIp["head"])
+        overflow(page, "탭3 타임머신 배너")
+        page.click('[data-item="coffee"]')
+        page.click('#m2-years button[data-years="3"]')
+        page.wait_for_timeout(300)
+
         overflow(page, "탭3 결과")
         page.click('[data-item="coffee"]')
         page.click('#m2-years button[data-years="3"]')
@@ -934,18 +1241,34 @@ def main():
         note("\n=== 15. 탭4 · 폭락장 생존 ===")
         page.click('.seg-item[data-tab="crash"]')
         page.wait_for_timeout(250)
-        has_text(page, "탭4", ["어느 폭락으로 떠날까요?", "1,000만원", "2020 코로나 쇼크", "2022 금리 인상기", "2024 8월 블랙먼데이"])
+        has_text(page, "탭4", ["만약 그때 그 폭락장", "1,000만원", "2020 코로나 쇼크", "2022 금리 인상기", "2024 8월 블랙먼데이"])
         n_sc = page.locator("[data-scenario]").count()
         if n_sc == 3:
             ok("시나리오 카드 3개")
         else:
             fail("시나리오 카드 3개여야 하는데 %d" % n_sc)
+        gos = page.locator(".scenario-go").all_inner_texts()
+        note("  떠나기 버튼: " + str(gos))
+        if gos == ["2020.02로 떠나기 →", "2021.11로 떠나기 →", "2024.07로 떠나기 →"]:
+            ok("시나리오 버튼이 떠나는 시점을 명시 = " + gos[0])
+        else:
+            fail("시나리오 버튼 문구 이상: " + str(gos))
         overflow(page, "탭4 시나리오 목록")
         shot(page, "12-crash-scenarios.png")
 
         page.click('[data-scenario="covid"]')
         page.wait_for_timeout(300)
         has_text(page, "탭4 턴1", ["2020.02.24", "주말 사이 확진자가", "버티기", "물타기", "전량 손절", "멘탈 게이지"])
+        tm1 = page.evaluate("""() => ({
+            start: document.querySelector('#m1-tm-start').textContent,
+            now: document.querySelector('#m1-tm-now').textContent,
+            fill: document.querySelector('#m1-tm-fill').style.width
+        })""")
+        note("  타임머신 미니바: " + json.dumps(tm1, ensure_ascii=False))
+        if tm1["start"] == "2020.02.19" and tm1["now"] == "2020.02.24" and tm1["fill"] == "16.7%":
+            ok("플레이 화면 타임머신 바 = 2020.02.19 → 2020.02.24 (1/6)")
+        else:
+            fail("타임머신 미니바 이상: " + json.dumps(tm1, ensure_ascii=False))
         note("  턴 표시 = " + page.inner_text("#m1-turn-idx") + " / 자산 " + page.inner_text("#m1-asset"))
         shot(page, "13-crash-turn1.png")
         page.click('[data-act="hold"]')
@@ -1006,6 +1329,11 @@ def main():
             ok("결과 화면 진입 (등급/에필로그) · " + page.inner_text(".grade-asset"))
         else:
             fail("결과 화면 미표시")
+        when = page.inner_text(".grade-when")
+        if when == "2020.02.19 → 2020.03.23 · 6개 뉴스":
+            ok("결과 카드에 시대 표기 = " + when)
+        else:
+            fail("결과 카드 시대 표기 이상: " + when)
         overflow(page, "탭4 결과")
         blur(page)
         shot(page, "18-crash-result.png")
@@ -1099,7 +1427,53 @@ def main():
         page.wait_for_timeout(200)
         overflow(page, "탭 왕복 후 탭1")
 
-        note("\n=== 17. 콘솔/페이지 에러 ===")
+        note("\n=== 17. 터치 타깃 · 폰트 위계 · 여백 점검 ===")
+        page.click('.seg-item[data-tab="free"]')
+        page.wait_for_timeout(260)
+        audit = page.evaluate("""() => {
+            const skip = el => el.classList.contains('help') || el.classList.contains('toggle');
+            const bad = [];
+            document.querySelectorAll('button, [role=\"switch\"]').forEach(el => {
+                const r = el.getBoundingClientRect();
+                if (!r.width || !r.height) return;
+                if (skip(el)) return;
+                if (r.height < 40 || r.width < 40) bad.push((el.className || el.tagName) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
+            });
+            const helpEl = document.querySelector('.help');
+            const toggleEl = document.querySelector('#f-housing');
+            const numEl = document.querySelector('#f-living');
+            const body = getComputedStyle(document.body);
+            const title = getComputedStyle(document.querySelector('#tab-free .section-title'));
+            const hero = getComputedStyle(document.querySelector('.fh-target'));
+            return {
+                bad: bad,
+                helpHit: getComputedStyle(helpEl, '::after').inset,
+                toggleHit: getComputedStyle(toggleEl, '::before').inset,
+                bodyFont: body.fontSize,
+                bodyLine: body.lineHeight,
+                titleFont: title.fontSize,
+                heroFont: hero.fontSize,
+                numFont: getComputedStyle(numEl).fontSize,
+                cardPad: getComputedStyle(document.querySelector('#tab-free .card')).padding
+            };
+        }""")
+        note("  " + json.dumps(audit, ensure_ascii=False))
+        if audit["bad"]:
+            fail("40px 미만 터치 타깃: " + str(audit["bad"][:8]))
+        else:
+            ok("보이는 버튼 전부 40×40px 이상 (SNS 시 20px `?`는 ::after로 44px, 토글은 ::before로 확장)")
+        if audit["helpHit"] not in ("", "auto", "0px") and audit["toggleHit"] not in ("", "auto", "0px"):
+            ok("작은 `?`·토글은 히트 영역만 확장 (help %s / toggle %s)" % (audit["helpHit"], audit["toggleHit"]))
+        else:
+            fail("`?`·토글 히트 영역 확장 없음: %r / %r" % (audit["helpHit"], audit["toggleHit"]))
+        if audit["bodyFont"] == "17px" and audit["titleFont"] == "21px" and audit["heroFont"] == "36px" and audit["numFont"] == "23px":
+            ok("활자 위계 = 본문 17 / 탭 제목 21 / 히어로 36 / 금액 입력 23px")
+        else:
+            fail("활자 위계 이상: " + json.dumps(audit, ensure_ascii=False))
+        overflow(page, "터치 타깃 점검 후 탭1")
+        shot(page, "29-free-profile-top.png")
+
+        note("\n=== 18. 콘솔/페이지 에러 ===")
         if page_errors:
             for e in page_errors:
                 fail("pageerror: " + e)

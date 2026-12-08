@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#F2F4F6" />
-<meta name="description" content="경제적 자유까지 얼마나 남았는지 설계하고, 과거 시장으로 돌아가 투자 감각을 연습하는 재미용 시뮬레이션" />
+<meta name="description" content="가구·나이에 맞춘 노후 생활비로 경제적 자유까지 남은 거리를 설계하고, 과거 시장으로 돌아가 투자 감각을 연습하는 재미용 시뮬레이션" />
 <title>⏳ 투자 타임머신</title>
 <link rel="stylesheet" href="style.css" />
 </head>
@@ -17,7 +17,7 @@
         <h1>투자 타임머신</h1>
         <p>경제적 자유 설계부터 시장 연습까지</p>
       </div>
-      <span class="proto">PROTO</span>
+      <span class="proto">BETA</span>
     </div>
   </header>
 
@@ -33,7 +33,7 @@
     <!-- ============ 탭 1 : 경제적 자유 설계 (메인) ============ -->
     <section class="mode is-active" id="tab-free">
       <h2 class="section-title">경제적 자유까지<br>얼마나 남았을까?</h2>
-      <p class="section-desc">연금이 채우는 몫을 빼고 <b>4% 룰</b>로 계산해요.</p>
+      <p class="section-desc">가구와 나이에 맞춘 생활비로 <b>4% 룰</b>을 계산하고, 연금이 채우는 몫을 빼요.</p>
 
       <div class="card free-hero">
         <div class="fh-top">
@@ -43,6 +43,7 @@
         </div>
         <div class="fh-target" id="f-target">7억 5,000만원</div>
         <div class="fh-target-sub" id="f-target-sub"></div>
+        <div class="fh-ctx" id="f-hero-ctx"></div>
         <div class="fh-badge" id="f-pension-badge"></div>
         <div class="fh-bar"><div class="fh-bar-fill" id="f-progress"></div></div>
         <div class="fh-meta">
@@ -52,7 +53,59 @@
         <div class="fh-sep"></div>
         <div class="fh-period-lbl">예상 달성 기간</div>
         <div class="fh-period" id="f-period">약 25년 후</div>
+        <div class="fh-retire" id="f-retire"></div>
         <div class="fh-period-sub" id="f-period-sub"></div>
+        <div class="fh-bridge" id="f-bridge" hidden></div>
+      </div>
+
+      <!-- 내 조건 : 가구 · 나이 → 권장 생활비 -->
+      <div class="card profile-card" id="f-profile">
+        <div class="prof-head">
+          <span class="prof-title">내 조건</span>
+          <button class="help" type="button" data-help="profile" aria-label="가구·나이와 권장 생활비 기준 보기">?</button>
+          <span class="prof-sum" id="f-profile-sum">부부 2인 · 만 40세</span>
+        </div>
+        <div class="hh-grid" id="f-household" role="radiogroup" aria-label="가구 구성">
+          <button class="hh" type="button" data-hh="single" role="radio" aria-checked="false">1인 가구</button>
+          <button class="hh is-active" type="button" data-hh="couple" role="radio" aria-checked="true">부부 2인</button>
+          <button class="hh" type="button" data-hh="three" role="radio" aria-checked="false">3인 가족</button>
+          <button class="hh" type="button" data-hh="four" role="radio" aria-checked="false">4인 이상</button>
+        </div>
+        <div class="lever age-lever">
+          <div class="lever-head">
+            <span class="lever-label">현재 나이</span>
+          </div>
+          <div class="lever-ctrl">
+            <button class="step" type="button" data-agestep="-1" aria-label="나이 줄이기">−</button>
+            <div class="numfield">
+              <input class="num num-age" id="f-age" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" value="40" aria-label="현재 나이, 세" />
+              <span class="num-unit">세</span>
+            </div>
+            <button class="step" type="button" data-agestep="1" aria-label="나이 늘리기">+</button>
+          </div>
+          <p class="lever-msg" id="f-age-msg" hidden></p>
+        </div>
+        <p class="prof-note" id="f-age-note"></p>
+
+        <div class="rec-box" id="f-rec">
+          <div class="rec-head">
+            <span class="rec-title" id="f-rec-title">부부 2인 권장 노후 생활비</span>
+            <span class="rec-band" id="f-rec-band">활동기</span>
+          </div>
+          <div class="rec-chips">
+            <button class="rec-chip" type="button" data-rec="min">
+              <span class="rc-lbl">최소</span>
+              <b class="rc-val" id="f-rec-min">248만원</b>
+              <span class="rc-apply">적용</span>
+            </button>
+            <button class="rec-chip" type="button" data-rec="proper">
+              <span class="rc-lbl">적정</span>
+              <b class="rc-val" id="f-rec-proper">350만원</b>
+              <span class="rc-apply">적용</span>
+            </button>
+          </div>
+          <p class="rec-note" id="f-rec-note">2025 KB골든라이프 · 국민연금연구원 제10차</p>
+        </div>
       </div>
 
       <div class="card lever-card" id="f-plan-card">
@@ -69,6 +122,7 @@
             </div>
             <button class="step" type="button" data-lever="living" data-dir="1" aria-label="생활비 늘리기">+</button>
           </div>
+          <p class="lever-hint" id="f-living-hint"></p>
           <p class="lever-msg" id="f-living-msg" hidden></p>
         </div>
         <div class="lever">
@@ -164,6 +218,7 @@
           <span class="rank-title">내 노후는 상위 몇 %?</span>
           <button class="help" type="button" data-help="rank" aria-label="상위 % 비교 기준 보기">?</button>
         </div>
+        <div class="rank-ctx" id="f-rank-ctx"></div>
         <div id="f-rank"></div>
         <div class="rank-src" id="f-rank-src"></div>
       </div>
@@ -177,8 +232,27 @@
 
     <!-- ============ 탭 2 : 월급 적립식 ============ -->
     <section class="mode" id="tab-dca">
-      <h2 class="section-title">매달 모으면 얼마가 될까?</h2>
-      <p class="section-desc">같은 돈을 예적금에 넣었을 때와, 지수·개별 종목을 매달 샀을 때를 비교합니다.</p>
+      <h2 class="section-title">그때부터 모았다면</h2>
+      <p class="section-desc">같은 돈을 <b>과거 그 시점</b>부터 모았다면 지금 얼마일까요. 예적금과 지수·종목을 나란히 비교합니다.</p>
+
+      <div class="tm-banner" id="m3-banner">
+        <div class="tm-top">
+          <span class="tm-badge">⏳ 타임머신</span>
+          <span class="tm-span" id="m3-span">2016.12 → 2026.12</span>
+        </div>
+        <p class="tm-head" id="m3-head">10년 전으로 돌아가 매달 50만원씩 모았다면?</p>
+        <div class="tm-line" aria-hidden="true">
+          <span class="tm-dot"></span>
+          <span class="tm-rail"><i></i></span>
+          <span class="tm-dot end"></span>
+        </div>
+        <div class="tm-foot"><span id="m3-start-lbl">2016.12</span><span id="m3-count">120회 납입</span><span id="m3-end-lbl">2026.12.08 실측</span></div>
+        <div class="tm-spark-wrap">
+          <div class="tm-spark-cap"><span>S&amp;P 500 흐름</span><span id="m3-spark-move">+0.0%</span></div>
+          <svg id="m3-spark" viewBox="0 0 300 44" preserveAspectRatio="none" role="img" aria-label="선택한 기간의 S&amp;P 500 흐름"></svg>
+        </div>
+      </div>
+
       <div class="seg-inline" id="m3-amount" role="group" aria-label="매월 투자금"></div>
       <div class="seg-inline" id="m3-years" role="group" aria-label="기간">
         <button type="button" data-years="3">3년</button>
@@ -192,8 +266,24 @@
 
     <!-- ============ 탭 3 : 소비 vs 주식 ============ -->
     <section class="mode" id="tab-spend">
-      <h2 class="section-title">그 돈, 주식이었다면?</h2>
-      <p class="section-desc">매일 쓰는 작은 소비를 같은 금액의 주식으로 바꿨다면 어땠을까요. 항목과 기간을 골라 보세요.</p>
+      <h2 class="section-title">그 소비, 주식이었다면</h2>
+      <p class="section-desc">매일 쓰는 작은 소비를 <b>그때부터</b> 같은 금액의 주식으로 바꿨다면? 항목과 기간을 골라 보세요.</p>
+
+      <div class="tm-banner tm-spend" id="m2-banner">
+        <div class="tm-top">
+          <span class="tm-badge">⏳ 타임머신</span>
+          <span class="tm-span" id="m2-span">2023.12 → 2026.12</span>
+        </div>
+        <p class="tm-head" id="m2-head">3년 전부터 커피값 대신 스타벅스 주식을 샀다면</p>
+        <p class="tm-sub">지금 내 손엔 얼마?</p>
+        <div class="tm-line" aria-hidden="true">
+          <span class="tm-dot"></span>
+          <span class="tm-rail"><i></i></span>
+          <span class="tm-dot end"></span>
+        </div>
+        <div class="tm-foot"><span id="m2-start-lbl">2023.12</span><span id="m2-count">36회 납입</span><span id="m2-end-lbl">2026.12.08 실측</span></div>
+      </div>
+
       <div class="chip-grid" id="m2-items"></div>
       <div class="seg-inline" id="m2-years" role="group" aria-label="기간">
         <button type="button" data-years="1">1년</button>
@@ -209,7 +299,7 @@
     <!-- ============ 탭 4 : 폭락장 생존 ============ -->
     <section class="mode" id="tab-crash">
       <div id="m1-setup">
-        <h2 class="section-title">어느 폭락으로 떠날까요?</h2>
+        <h2 class="section-title">만약 그때 그 폭락장<br>한복판에 서 있었다면?</h2>
         <p class="section-desc">시작 자산 <b>1,000만원</b>, 전액 투자 상태. 실제 역사의 뉴스를 보며 버틸지, 물탈지, 손절할지 직접 결정하세요.</p>
         <div class="scenario-list" id="m1-scenarios"></div>
         <p class="fineprint">과거 지수 흐름을 단순화한 <b>재미용 시뮬레이션</b>입니다. 투자 권유가 아니며, 실제 수익과 다를 수 있어요.</p>
@@ -219,6 +309,11 @@
         <div class="play-bar">
           <button class="link-back" data-act="back" type="button">← 시나리오 목록</button>
           <span class="play-sc" id="m1-play-name">2020 코로나 쇼크</span>
+        </div>
+        <div class="tm-mini" aria-hidden="true">
+          <span class="tm-mini-lbl" id="m1-tm-start">2020.02.19</span>
+          <span class="tm-mini-rail"><i id="m1-tm-fill"></i></span>
+          <span class="tm-mini-lbl" id="m1-tm-now">2020.02.24</span>
         </div>
         <div class="stat-grid">
           <div class="stat">
@@ -244,7 +339,7 @@
 
         <div class="card chart-card">
           <div class="chart-head">
-            <span class="chart-name" id="m1-chart-name">S&P 500</span>
+            <span class="chart-name" id="m1-chart-name">S&amp;P 500</span>
             <span class="chart-turn" id="m1-turn-idx">1 / 6</span>
           </div>
           <svg id="m1-chart" viewBox="0 0 320 128" preserveAspectRatio="none" role="img" aria-label="지수 흐름"></svg>
@@ -270,7 +365,7 @@
   </main>
 
   <footer class="appfoot">
-    <p>⏳ 투자 타임머신 · 프로토타입</p>
+    <p>⏳ 투자 타임머신 · 재미용 시뮬레이션</p>
     <p class="foot-small">모든 콘텐츠는 가정과 과거 데이터에 기반한 엔터테인먼트이며, 종목 추천·매매 신호·투자 자문이 아닙니다.</p>
   </footer>
 </div>
