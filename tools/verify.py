@@ -248,29 +248,42 @@ def main():
             fail("2024 시나리오 결과 미표시")
         shot(page, "09-mode1-black2024-result.png")
 
-        note("\n=== 5. 모드2 · 4항목 × 3기간 ===")
+        note("\n=== 5. 모드2 · 4항목 × 4기간 ===")
         page.evaluate("document.querySelector('.seg-item[data-mode=\"2\"]').click()")
         page.wait_for_timeout(300)
         overflow(page, "모드2 첫 화면")
-        html_snapshot_ok(page, "모드2", ["그 돈, 주식이었다면?", "재미용 시뮬레이션이며 투자 권유가 아닙니다"])
+        html_snapshot_ok(page, "모드2", ["그 돈, 주식이었다면?", "재미용 시뮬레이션이며 투자 권유가 아닙니다", "2026.12.08 현재가", "Google Finance"])
         results2 = {}
+        seen_basis = set()
         for item in ["coffee", "iphone", "ott", "chicken"]:
             page.click(f'[data-item="{item}"]')
             page.wait_for_timeout(150)
-            for yrs in ["1", "3", "5"]:
+            for yrs in ["1", "3", "5", "10"]:
                 page.click(f'#m2-years button[data-years="{yrs}"]')
                 page.wait_for_timeout(160)
                 big = page.inner_text("#m2-result .result-big")
                 ret = page.inner_text("#m2-result .result-ret")
                 inv = page.locator(".result-grid b").nth(0).inner_text()
+                basis = page.inner_text("#m2-result .result-basis")
                 results2[f"{item}/{yrs}y"] = (inv, big, ret)
-                note(f"  {item:8s} {yrs}년: 납입 {inv:>8s} → {big:>8s} ({ret})")
+                expected = f"{2026 - int(yrs)}.12 ~ 2026.12 기준 · Google Finance (2026.12.08 현재가)"
+                if basis.strip() != expected:
+                    fail(f"모드2 {item}/{yrs}년 기준 표기 불일치: {basis!r}")
+                seen_basis.add(basis.strip())
+                note(f"  {item:8s} {yrs:>2s}년: 납입 {inv:>8s} → {big:>8s} ({ret})")
+        if len(seen_basis) == 4:
+            ok("모드2 기준 기간·출처 표기 4종 확인")
         page.click('[data-item="coffee"]')
         page.click('#m2-years button[data-years="3"]')
         page.wait_for_timeout(250)
         overflow(page, "모드2 결과")
         shot(page, "10-mode2-coffee-3y.png")
         shot(page, "10b-mode2-coffee-3y-full.png", full=True)
+        page.click('#m2-years button[data-years="10"]')
+        page.wait_for_timeout(250)
+        shot(page, "10c-mode2-coffee-10y.png")
+        page.click('#m2-years button[data-years="3"]')
+        page.wait_for_timeout(200)
 
         page.click('[data-share]')
         page.wait_for_timeout(350)
@@ -284,6 +297,7 @@ def main():
         page.wait_for_timeout(300)
         overflow(page, "모드3 첫 화면")
         html_snapshot_ok(page, "모드3", ["매달 모으면 얼마가 될까?", "예적금", "S&P 500", "나스닥 100", "삼성전자"])
+        seen3 = set()
         for amt in ["300000", "500000", "1000000"]:
             page.click(f'#m3-amount button[data-amount="{amt}"]')
             for yrs in ["3", "5", "10"]:
@@ -291,9 +305,16 @@ def main():
                 page.wait_for_timeout(160)
                 big = page.inner_text("#m3-result .result-big")
                 rows = page.locator("table.cmp tbody tr").count()
+                basis = page.inner_text("#m3-result .result-basis")
                 if rows != 4:
                     fail(f"모드3 표 행 수 {rows} (4 기대)")
+                expected = f"{2026 - int(yrs)}.12 ~ 2026.12 기준 · Google Finance (2026.12.08 현재가)"
+                if basis.strip() != expected:
+                    fail(f"모드3 {yrs}년 기준 표기 불일치: {basis!r}")
+                seen3.add(basis.strip())
                 note(f"  {int(amt)//10000:3d}만원 {yrs:>2s}년: 최고 {big:>8s} · 표 {rows}행")
+        if len(seen3) == 3:
+            ok("모드3 기준 기간·출처 표기 3종 확인")
         page.click('#m3-amount button[data-amount="500000"]')
         page.click('#m3-years button[data-years="10"]')
         page.wait_for_timeout(400)

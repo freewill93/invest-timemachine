@@ -66,6 +66,27 @@
   });
 
   /* =========================================================
+     데이터 기준 (모드 2·3 공통)
+     - 시세: Google Finance(GOOGLEFINANCE) · 2026-12-08 현재가
+     - 연도별 종가: 각 연도 마지막 거래일 종가
+     - 원본 시트: 투자 타임머신 - GOOGLEFINANCE 주가 데이터
+     ========================================================= */
+  var DATA = {
+    baseYear: 2026,
+    asOf: '2026.12.08',
+    source: 'Google Finance',
+    sheet: 'https://docs.google.com/spreadsheets/d/1XFza8gBYAmBq0nLPB-E3yZ5qFGzekKs7r8WPjxLnVnY/edit'
+  };
+
+  function periodLabel(years) {
+    return (DATA.baseYear - years) + '.12 ~ ' + DATA.baseYear + '.12';
+  }
+
+  function basisLine(years) {
+    return periodLabel(years) + ' 기준 · ' + DATA.source + ' (' + DATA.asOf + ' 현재가)';
+  }
+
+  /* =========================================================
      데이터 · 시나리오
      ========================================================= */
   var SCENARIOS = [
@@ -608,28 +629,30 @@
     {
       id: 'coffee', emoji: '☕', name: '스타벅스 매일 1잔', unit: '하루 6,000원 × 20일',
       monthly: 120000, ticker: 'SBUX', sname: '스타벅스',
-      series: { 2020: 107.3, 2021: 117.0, 2022: 99.2, 2023: 96.4, 2024: 91.2, 2025: 86.0 },
+      // 연말 종가(2016~2025) + 2026.12.08 현재가 · Google Finance
+      series: { 2016: 55.52, 2017: 57.43, 2018: 64.40, 2019: 87.92, 2020: 106.98, 2021: 116.97, 2022: 99.20, 2023: 96.01, 2024: 91.25, 2025: 84.21, 2026: 109.24 },
       win: '커피 대신 주식을 샀다면, 지금쯤 카페에서 계산을 걱정 없이 하셨겠네요.',
       lose: '커피값도, 주식도 사라졌습니다. 그래도 카페인은 남았죠.'
     },
     {
       id: 'iphone', emoji: '📱', name: '아이폰 신형 구매', unit: '월 6.5만원 (2년마다 교체)',
       monthly: 65000, ticker: 'AAPL', sname: '애플',
-      series: { 2020: 132.7, 2021: 177.6, 2022: 129.9, 2023: 192.5, 2024: 250.4, 2025: 278.0 },
+      series: { 2016: 28.96, 2017: 42.31, 2018: 39.44, 2019: 73.41, 2020: 132.69, 2021: 177.57, 2022: 129.93, 2023: 192.53, 2024: 250.42, 2025: 271.86, 2026: 349.46 },
       win: '그때 아이폰 대신 애플 주식을 샀다면, 신형 아이폰을 한 대 더 살 수 있었습니다.',
       lose: '폰은 새것이었고, 주식은 중고가 됐습니다.'
     },
     {
       id: 'ott', emoji: '🍿', name: 'OTT 구독', unit: '월 17,000원',
       monthly: 17000, ticker: 'NFLX', sname: '넷플릭스',
-      series: { 2020: 54.1, 2021: 60.2, 2022: 29.5, 2023: 48.7, 2024: 89.1, 2025: 105.0 },
+      // 넷플릭스는 2025년 11월 액면분할(10:1) 반영된 조정 주가
+      series: { 2016: 12.38, 2017: 19.20, 2018: 26.77, 2019: 32.36, 2020: 54.07, 2021: 60.24, 2022: 29.49, 2023: 48.69, 2024: 89.13, 2025: 93.76, 2026: 58.98 },
       win: '넷플릭스만 본 게 아니라, 넷플릭스의 주주가 될 수도 있었습니다.',
       lose: '정주행은 했지만 주주는 못 됐습니다. 시즌 2를 기다려 보죠.'
     },
     {
       id: 'chicken', emoji: '🍗', name: '치킨 · 배달', unit: '주 1회 25,000원',
       monthly: 100000, ticker: 'KO', sname: '코카콜라',
-      series: { 2020: 54.8, 2021: 59.2, 2022: 63.6, 2023: 59.0, 2024: 62.3, 2025: 70.0 },
+      series: { 2016: 41.46, 2017: 45.88, 2018: 47.35, 2019: 55.35, 2020: 54.84, 2021: 59.21, 2022: 63.61, 2023: 58.93, 2024: 62.26, 2025: 69.91, 2026: 96.34 },
       win: '치킨에 콜라를 곁들였다면, 콜라 주식이 치킨값을 벌어줬을 겁니다.',
       lose: '치킨은 맛있었고, 주식은 아니었습니다. 후회는 없네요.'
     }
@@ -658,8 +681,8 @@
   function m2Render() {
     var item = SPEND_ITEMS.filter(function (i) { return i.id === M2.item; })[0];
     var years = M2.years;
-    var start = item.series[2025 - years];
-    var end = item.series[2025];
+    var start = item.series[DATA.baseYear - years];
+    var end = item.series[DATA.baseYear];
     var months = years * 12;
     var rate = Math.pow(end / start, 1 / months) - 1;
     var acc = accumulate(item.monthly, months, rate);
@@ -684,10 +707,25 @@
       '<div><span>예적금(연 3%)이면</span><b>' + won(dep.value) + '</b></div>' +
       '</div>' +
       '<div class="result-line"><span class="lbl">한 줄 평</span>' + line +
-      '<div style="margin-top:6px;font-size:12px;color:#8B95A1">주가 ' + start.toFixed(1) + ' → ' + end.toFixed(1) +
+      '<div style="margin-top:6px;font-size:12px;color:#8B95A1">주가 ' + num(start) + ' → ' + num(end) +
       ' · 예적금 대비 ' + (diffDep >= 0 ? '+' : '') + won(diffDep) + '</div></div>' +
+      '<div class="result-basis">' + basisLine(years) + '</div>' +
       '<button class="btn btn-primary" data-share="1" type="button">결과 공유하기</button>' +
       '</div>';
+  }
+
+  function m2RenderBasis() {
+    var el = $('#m2-basis');
+    if (!el) return;
+    el.innerHTML = '<b>데이터 기준</b> ' + (DATA.baseYear - 10) + '.12 ~ ' + DATA.baseYear + '.12 연말 종가 + ' +
+      DATA.asOf + ' 현재가 · ' + DATA.source;
+  }
+
+  function m3RenderBasis() {
+    var el = $('#m3-basis');
+    if (!el) return;
+    el.innerHTML = '<b>데이터 기준</b> ' + (DATA.baseYear - 10) + '.12 ~ ' + DATA.baseYear + '.12 연말 종가 + ' +
+      DATA.asOf + ' 현재가 · ' + DATA.source;
   }
 
   $('#m2-items').addEventListener('click', function (e) {
@@ -709,8 +747,8 @@
   $('#m2-result').addEventListener('click', function (e) {
     if (!e.target.closest('[data-share]')) return;
     var item = SPEND_ITEMS.filter(function (i) { return i.id === M2.item; })[0];
-    var start = item.series[2025 - M2.years];
-    var end = item.series[2025];
+    var start = item.series[DATA.baseYear - M2.years];
+    var end = item.series[DATA.baseYear];
     var rate = Math.pow(end / start, 1 / (M2.years * 12)) - 1;
     var acc = accumulate(item.monthly, M2.years * 12, rate);
     var ret = (acc.value / acc.invested - 1) * 100;
@@ -720,6 +758,7 @@
       '<div class="s-title">' + item.emoji + ' ' + item.name + ' → ' + item.sname + '</div>' +
       '<div class="s-big">' + won(acc.value) + '</div>' +
       '<div class="s-sub">' + M2.years + '년 · ' + signed(ret) + '% · 납입 ' + won(acc.invested) + '</div>' +
+      '<div class="s-sub" style="margin-top:2px">' + basisLine(M2.years) + '</div>' +
       '</div>' +
       '<button class="btn btn-primary" id="share-do" type="button">공유하기 (시뮬레이션)</button>' +
       '<button class="btn btn-ghost" data-close="1" type="button">닫기</button>' +
@@ -738,15 +777,16 @@
     { key: 'dep', name: '예적금', color: '#8B95A1', dep: true },
     {
       key: 'spx', name: 'S&P 500', color: '#3182F6', div: 0.015,
-      series: { 2015: 2043.9, 2016: 2238.8, 2017: 2673.6, 2018: 2506.9, 2019: 3230.8, 2020: 3756.1, 2021: 4766.2, 2022: 3839.5, 2023: 4769.8, 2024: 5881.6, 2025: 6600.0 }
+      series: { 2016: 2238.83, 2017: 2673.61, 2018: 2506.85, 2019: 3221.29, 2020: 3756.07, 2021: 4766.18, 2022: 3839.50, 2023: 4769.83, 2024: 5881.63, 2025: 6845.50, 2026: 7222.54 }
     },
     {
       key: 'ndx', name: '나스닥 100', color: '#7C5CFF', div: 0.005,
-      series: { 2015: 4593.9, 2016: 4863.6, 2017: 6396.4, 2018: 6330.7, 2019: 8733.1, 2020: 12888.3, 2021: 16320.1, 2022: 10939.2, 2023: 16825.3, 2024: 21012.2, 2025: 24500.0 }
+      series: { 2016: 4863.62, 2017: 6396.42, 2018: 6329.96, 2019: 8733.07, 2020: 12888.28, 2021: 16320.08, 2022: 10939.76, 2023: 16825.93, 2024: 21012.17, 2025: 25249.85, 2026: 26454.18 }
     },
     {
       key: 'sec', name: '삼성전자', color: '#00C2A8', div: 0.02,
-      series: { 2015: 25140, 2016: 26700, 2017: 34700, 2018: 33300, 2019: 44000, 2020: 81000, 2021: 78000, 2022: 55300, 2023: 78500, 2024: 55100, 2025: 100000 }
+      // 액면분할(2018, 50:1) 조정 주가
+      series: { 2016: 36040, 2017: 50960, 2018: 38700, 2019: 55800, 2020: 81000, 2021: 78300, 2022: 55300, 2023: 78500, 2024: 53200, 2025: 119900, 2026: 184100 }
     }
   ];
 
@@ -758,8 +798,8 @@
       var d = accumulate(amount, months, 0.03 / 12);
       return { value: d.value, invested: d.invested, ret: (d.value / d.invested - 1) * 100, note: '연 3.0% 월 복리' };
     }
-    var start = a.series[2025 - years];
-    var end = a.series[2025];
+    var start = a.series[DATA.baseYear - years];
+    var end = a.series[DATA.baseYear];
     var base = Math.pow(end / start, 1 / months) - 1;
     var rate = (1 + base) * Math.pow(1 + a.div, 1 / 12) - 1;
     var acc = accumulate(amount, months, rate);
@@ -767,7 +807,7 @@
       value: acc.value,
       invested: acc.invested,
       ret: (acc.value / acc.invested - 1) * 100,
-      note: '주가 ' + num(start) + ' → ' + num(end) + ' · 배당 재투자 가정'
+      note: '주가 ' + num(start) + ' → ' + num(end) + ' (' + periodLabel(years) + ') · 배당 재투자 가정'
     };
   }
 
@@ -807,6 +847,7 @@
       '<div class="result-big">' + won(best.value) + '</div>' +
       '<div style="margin-top:6px;font-size:13.5px;font-weight:700;color:#4E5968">가장 많이 늘어난 선택 · ' +
       best.name + ' <span style="color:' + (best.ret >= 0 ? '#F04452' : '#3182F6') + '">' + signed(best.ret) + '%</span></div>' +
+      '<div class="result-basis">' + basisLine(M3.years) + '</div>' +
       '</div>' +
       '<div class="card"><div class="bars">' + bars + '</div></div>' +
       '<div class="card" style="padding:8px 16px 12px">' +
@@ -833,6 +874,8 @@
   /* ---------------- 초기화 ---------------- */
   m1RenderScenarios();
   m2RenderItems();
+  m2RenderBasis();
   m2Render();
+  m3RenderBasis();
   m3Render();
 })();

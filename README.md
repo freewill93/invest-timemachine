@@ -13,6 +13,15 @@
 | ☕ 소비 vs 주식 | 스타벅스·아이폰·OTT·치킨 소비를 그 종목 주식으로 바꿨다면? 1/3/5년 결과 + 한 줄 평 |
 | 📈 월급 적립식 | 30/50/100만원 × 3/5/10년 — 예적금 vs S&P500 vs 나스닥100 vs 삼성전자 비교 |
 
+## 데이터
+
+주가는 **Google Finance `GOOGLEFINANCE`** 로 구글 시트에 받아 쓴다(2016~2025 연말 종가 + 2026-12-08 현재가).
+
+- 시트: [투자 타임머신 - GOOGLEFINANCE 주가 데이터](https://docs.google.com/spreadsheets/d/1XFza8gBYAmBq0nLPB-E3yZ5qFGzekKs7r8WPjxLnVnY/edit)
+- `요약` 탭 = 종목별 연도별 종가·현재가, `원자료` 탭 = 원본 종가 테이블
+- 시트 생성/갱신: `python3 tools/make_sheet.py <spreadsheetId>`
+- 모드2·3 화면에는 `2023.12 ~ 2026.12 기준 · Google Finance (2026.12.08 현재가)`처럼 **기준 기간과 출처**를 표시한다
+
 ## 실행
 
 빌드 없이 `index.html`을 열면 됩니다. (모바일 390×844 기준 최적화)
@@ -21,7 +30,9 @@
 index.html   화면 구조
 style.css    토스 감성 스타일 (연회색 배경 · 카드 · 큰 글자)
 app.js       시나리오 데이터 · 게임 로직 · 차트(SVG) · 계산
-docs/DESIGN.md  기획서 (수익화 포인트 · 앱인토스 심사 체크리스트)
+docs/DESIGN.md  기획서 (수익화 포인트 · 앱인토스 심사 체크리스트 · 데이터 파이프라인)
+tools/make_sheet.py  구글 시트(GOOGLEFINANCE) 생성·갱신 스크립트
+tools/verify.py      실브라우저 검증
 ```
 
 ## 참고
@@ -36,6 +47,6 @@ python3 tools/verify.py     # Chromium 헤드리스, 390x844, 3모드 전 경로
 ```
 
 결과: 콘솔/페이지 에러 0건, 가로 오버플로 0건, 모드1 3시나리오·물타기 한도·광고 무르기·멘탈 붕괴,
-모드2 12조합, 모드3 9조합 모두 통과 — 로그는 `docs/verification-2026-12-08.log`, 화면은 `screenshots/`.
+모드2 16조합(기준 표기 포함), 모드3 9조합 모두 통과 — 로그는 `docs/verification-2026-12-08.log`, 화면은 `screenshots/`.
 
 > 이 저장소는 **Private** 입니다(공개 링크 배포용이 아님). 실행은 `index.html`을 열거나 로컬 http 서버로 서빙하면 됩니다.
