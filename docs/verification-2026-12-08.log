@@ -1,0 +1,116 @@
+
+=== 0. 로드 ===
+  ✓ title = ⏳ 투자 타임머신
+  ✓ 첫 화면: 레이아웃 오버플로 없음 (390px)
+  ✓ 첫 화면: 필수 문구 확인
+  ✓ 시나리오 카드 3개
+  📸 01-mode1-scenarios.png
+
+=== 1. 모드1 · 2020 코로나 완주(전부 버티기) ===
+  ✓ 턴1: 필수 문구 확인
+  ✓ 턴 표시 = 1 / 6
+  ✓ 현재 자산 = 953만원 / 수익률 -4.7%
+  📸 02-mode1-turn1.png
+  ✓ 턴1 피드백: 레이아웃 오버플로 없음 (390px)
+  📸 03-mode1-feedback.png
+  turn 1: 멘탈 86 / 자산 872만원
+  turn 2: 멘탈 67 / 자산 811만원
+  turn 3: 멘탈 50 / 자산 732만원
+  turn 4: 멘탈 29 / 자산 705만원
+  turn 5: 멘탈 17 / 자산 661만원
+  turn 6: 멘탈 1 / 자산 -
+  ✓ 결과 화면 진입 (등급/에필로그 표시)
+  ✓ 결과 자산 = 661만원
+  ✓ 결과 화면: 레이아웃 오버플로 없음 (390px)
+  📸 04-mode1-result.png
+  📸 04b-mode1-result-full.png (full)
+
+=== 2. 모드1 · 물타기 3회 소진 + 손절→광고→무르기 ===
+  ✓ 물타기 후 투입 = 투입 1,200만원
+  ✓ 물타기 3회 소진 → 버튼 비활성
+  📸 05-mode1-dilute-limit.png
+  ✓ 손절 후 보상형 광고 버튼 노출
+  ✓ 광고 모달: 레이아웃 오버플로 없음 (390px)
+  📸 06-mode1-ad-modal.png
+  ✓ 모달 문구 = 광고 보고 손절 무르기
+  ✓ 카운트다운 = 광고 재생 중… 2
+  ✓ 보상 버튼 = 보상 받기 ✨
+  ✓ 손절 무르기 후 투입 = 투입 1,600만원
+  📸 07-mode1-ad-restored.png
+  ✓ 무른 뒤 다음 턴 정상 진행 = 5 / 6
+
+=== 3. 모드1 · 멘탈 붕괴 경로 (2022 전부 버티기) ===
+  2022 turn 1: 멘탈 71
+  2022 turn 2: 멘탈 51
+  2022 turn 3: 멘탈 28
+  2022 turn 4: 멘탈 31
+  2022 turn 5: 멘탈 0
+  ✓ 멘탈 0 → 강제 매도 & 등급 F 확인
+  📸 08-mode1-collapse.png
+
+=== 4. 모드1 · 2024 블랙먼데이 (손절 후 관망) ===
+  ✓ 매도 후 선택지 = 관망하기
+  ✓ 2024 시나리오 결과 진입
+  📸 09-mode1-black2024-result.png
+
+=== 5. 모드2 · 4항목 × 3기간 ===
+  ✓ 모드2 첫 화면: 레이아웃 오버플로 없음 (390px)
+  ✓ 모드2: 필수 문구 확인
+  coffee   1년: 납입    144만원 →    140만원 (-3.1%)
+  coffee   3년: 납입    432만원 →    402만원 (-7.0%)
+  coffee   5년: 납입    720만원 →    645만원 (-10.5%)
+  iphone   1년: 납입     78만원 →     83만원 (+5.9%)
+  iphone   3년: 납입    234만원 →    354만원 (+51.4%)
+  iphone   5년: 납입    390만원 →    581만원 (+49.0%)
+  ott      1년: 납입     20만원 →     22만원 (+9.4%)
+  ott      3년: 납입     61만원 →    126만원 (+105.2%)
+  ott      5년: 납입    102만원 →    146만원 (+42.7%)
+  chicken  1년: 납입    120만원 →    128만원 (+6.6%)
+  chicken  3년: 납입    360만원 →    378만원 (+5.1%)
+  chicken  5년: 납입    600만원 →    681만원 (+13.5%)
+  ✓ 모드2 결과: 레이아웃 오버플로 없음 (390px)
+  📸 10-mode2-coffee-3y.png
+  📸 10b-mode2-coffee-3y-full.png (full)
+  ✓ 공유 모달: ☕ 스타벅스 매일 1잔 → 스타벅스
+  📸 11-mode2-share.png
+
+=== 6. 모드3 · 3금액 × 3기간 ===
+  ✓ 모드3 첫 화면: 레이아웃 오버플로 없음 (390px)
+  ✓ 모드3: 필수 문구 확인
+   30만원  3년: 최고  1,694만원 · 표 4행
+   30만원  5년: 최고  2,574만원 · 표 4행
+   30만원 10년: 최고  9,688만원 · 표 4행
+   50만원  3년: 최고  2,823만원 · 표 4행
+   50만원  5년: 최고  4,290만원 · 표 4행
+   50만원 10년: 최고   1.61억원 · 표 4행
+  100만원  3년: 최고  5,646만원 · 표 4행
+  100만원  5년: 최고  8,580만원 · 표 4행
+  100만원 10년: 최고   3.23억원 · 표 4행
+  ✓ 막대 값 = 표 값 일치 ['7,005만원', '1.25억원', '1.61억원', '1.47억원']
+  ✓ 모드3 결과: 레이아웃 오버플로 없음 (390px)
+  📸 12-mode3-500k-10y.png
+  📸 12b-mode3-500k-10y-full.png (full)
+
+=== 7. 콘솔/페이지 에러 ===
+  ✓ 페이지 에러 0건
+  ✓ 콘솔 에러 0건
+
+=== 스크린샷 ===
+  /workspace/projects/invest-timemachine/screenshots/01-mode1-scenarios.png
+  /workspace/projects/invest-timemachine/screenshots/02-mode1-turn1.png
+  /workspace/projects/invest-timemachine/screenshots/03-mode1-feedback.png
+  /workspace/projects/invest-timemachine/screenshots/04-mode1-result.png
+  /workspace/projects/invest-timemachine/screenshots/04b-mode1-result-full.png
+  /workspace/projects/invest-timemachine/screenshots/05-mode1-dilute-limit.png
+  /workspace/projects/invest-timemachine/screenshots/06-mode1-ad-modal.png
+  /workspace/projects/invest-timemachine/screenshots/07-mode1-ad-restored.png
+  /workspace/projects/invest-timemachine/screenshots/08-mode1-collapse.png
+  /workspace/projects/invest-timemachine/screenshots/09-mode1-black2024-result.png
+  /workspace/projects/invest-timemachine/screenshots/10-mode2-coffee-3y.png
+  /workspace/projects/invest-timemachine/screenshots/10b-mode2-coffee-3y-full.png
+  /workspace/projects/invest-timemachine/screenshots/11-mode2-share.png
+  /workspace/projects/invest-timemachine/screenshots/12-mode3-500k-10y.png
+  /workspace/projects/invest-timemachine/screenshots/12b-mode3-500k-10y-full.png
+
+=== 결과 ===
+ALL PASS
