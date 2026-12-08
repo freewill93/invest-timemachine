@@ -71,7 +71,9 @@
 
   /* =========================================================
      탭 1 · 경제적 자유 설계
-     - 목표 자산: 4% 인출 룰 = 연 생활비 × 25 (오늘 가치 기준)
+     - 은퇴 후 월 생활비에서 국민·개인연금(항상) + 주택연금(옵션)을 뺀
+       '투자로 메워야 할 월 현금흐름'만 목표 자산으로 잡는다
+     - 목표 자산: 4% 인출 룰 = 투자 충당 필요 월액 × 12 × 25 (오늘 가치 기준)
      - 물가 반영 ON: 명목 수익률을 물가 2.5%로 나눠 실질 수익률로 계산
      - 물가 반영 OFF: 물가를 무시하고 명목 수익률을 그대로 사용
      ========================================================= */
@@ -80,13 +82,21 @@
   var LEVER = {
     living: { min: 2000000, max: 8000000, step: 500000 },
     asset: { min: 0, max: 1000000000, step: 5000000 },
-    monthly: { min: 200000, max: 5000000, step: 100000 }
+    monthly: { min: 200000, max: 5000000, step: 100000 },
+    pension: { min: 0, max: 4000000, step: 100000 },
+    housing: { min: 500000, max: 3000000, step: 100000 }
   };
 
-  var F = { living: 4000000, asset: 50000000, monthly: 1000000, rate: 7, infl: true };
+  var F = {
+    living: 4000000, asset: 50000000, monthly: 1000000, rate: 7, infl: true,
+    pension: 1500000, housingOn: false, housing: 1000000
+  };
 
   function fCfg(o) {
-    var c = { living: F.living, asset: F.asset, monthly: F.monthly, rate: F.rate, infl: F.infl };
+    var c = {
+      living: F.living, asset: F.asset, monthly: F.monthly, rate: F.rate, infl: F.infl,
+      pension: F.pension, housingOn: F.housingOn, housing: F.housing
+    };
     if (o) { for (var k in o) { if (o.hasOwnProperty(k)) c[k] = o[k]; } }
     return c;
   }
@@ -94,8 +104,13 @@
   function fParams(c) {
     var nominal = c.rate / 100;
     var annual = c.infl ? (1 + nominal) / (1 + INFL) - 1 : nominal;
+    var pension = c.pension + (c.housingOn ? c.housing : 0);
+    var need = Math.max(0, c.living - pension);
     return {
-      target: c.living * 12 * 25,
+      target: need * 12 * 25,
+      baseTarget: c.living * 12 * 25,
+      need: need,
+      pension: pension,
       annual: annual,
       nominal: nominal,
       monthly: Math.pow(1 + annual, 1 / 12) - 1
@@ -153,9 +168,11 @@
     fSetSlider($('#f-living'), F.living);
     fSetSlider($('#f-asset'), F.asset);
     fSetSlider($('#f-monthly'), F.monthly);
+    fSetSlider($('#f-pension'), F.pension);
     $('#f-living-val').textContent = '월 ' + won(F.living);
     $('#f-asset-val').textContent = wonK(F.asset);
     $('#f-monthly-val').textContent = won(F.monthly);
+    $('#f-pension-val').textContent = F.pension > 0 ? '월 ' + won(F.pension) : '없음';
     $$('#f-presets .preset').forEach(function (b) {
       b.classList.toggle('is-active', Number(b.dataset.rate) === F.rate);
     });
@@ -163,6 +180,25 @@
     sw.classList.toggle('is-on', F.infl);
     sw.setAttribute('aria-checked', F.infl ? 'true' : 'false');
     sw.textContent = F.infl ? '물가 2.5% 반영' : '물가 무시';
+
+    /* 주택연금 토글 */
+    var hb = $('#f-housing');
+    hb.classList.toggle('is-on', F.housingOn);
+    hb.setAttribute('aria-checked', F.housingOn ? 'true' : 'false');
+    $('#f-housing-state').textContent = F.housingOn ? '켜짐' : '꺼짐';
+    $('#f-housing-body').hidden = !F.housingOn;
+    $('#f-housing-desc').textContent = F.housingOn
+      ? '주택연금으로 받는 돈만큼 투자로 메울 생활비가 줄어요.'
+      : '집을 담보로 매달 연금을 받는 제도예요. 켜면 목표 자산이 줄어요.';
+    if (F.housingOn) {
+      fSetSlider($('#f-housing-amt'), F.housing);
+      $('#f-housing-val').textContent = '월 ' + won(F.housing);
+    }
+  }
+
+  /* 37.5% 처럼 한 자리 소수만 (37.0% → 37%) */
+  function pctText(v) {
+    return v.toFixed(1).replace(/\.0$/, '');
   }
 
   function fRender() {
@@ -172,19 +208,45 @@
     var months = fMonths(c, p);
     var done = c.asset >= p.target;
     var reach = isFinite(months) && months <= MAX_MONTHS;
+    var covered = p.need <= 0;          /* 연금만으로 생활비 충족 */
+    var saved = Math.max(0, p.baseTarget - p.target);
+    var coverPct = c.living > 0 ? Math.min(100, (p.pension / c.living) * 100) : 100;
 
     /* 목표 자산 + 달성률 */
     $('#f-target').textContent = wonK(p.target);
     var pct = p.target > 0 ? (c.asset / p.target) * 100 : 100;
     $('#f-progress').style.width = clamp(pct, 0, 100).toFixed(2) + '%';
-    $('#f-progress-lbl').innerHTML = pct >= 100
-      ? '<b>목표 초과 달성</b>'
-      : '현재 <b>' + (pct >= 10 || pct === 0 ? Math.round(pct) : pct.toFixed(1)) + '%</b> 도달';
-    $('#f-remain-lbl').textContent = done ? '목표 달성 상태' : wonK(p.target - c.asset) + ' 남음';
+    $('#f-progress-lbl').innerHTML = covered
+      ? '<b>연금으로 충족</b>'
+      : pct >= 100
+        ? '<b>목표 초과 달성</b>'
+        : '현재 <b>' + (pct >= 10 || pct === 0 ? Math.round(pct) : pct.toFixed(1)) + '%</b> 도달';
+    $('#f-remain-lbl').textContent = covered
+      ? '연금으로 전액 충당'
+      : done ? '목표 달성 상태' : wonK(p.target - c.asset) + ' 남음';
+
+    /* 연금 반영 배지 + 계산 한 줄 */
+    var badge = $('#f-pension-badge');
+    badge.className = 'fh-badge' + (covered ? ' is-covered' : '');
+    if (covered) {
+      badge.innerHTML = '<b>연금만으로 생활비 충족! 🎉</b>' +
+        '<span>연금 월 ' + won(p.pension) + ' ≥ 생활비 ' + won(c.living) + ' · 투자 자산은 여유분이에요</span>';
+    } else if (p.pension > 0) {
+      badge.innerHTML = '<b>연금 덕분에 목표 자산이 ' + wonK(saved) + ' 줄었어요</b>' +
+        '<span>월 생활비 ' + won(c.living) + ' 중 ' + won(p.pension) + ' (' + pctText(coverPct) + '%)을 연금이 채워요</span>';
+    } else {
+      badge.innerHTML = '<b>연금을 넣으면 목표가 줄어요</b>' +
+        '<span>국민·개인연금 수령액을 올려 보세요</span>';
+    }
+    $('#f-need').innerHTML = covered
+      ? '생활비 ' + won(c.living) + ' ≤ 연금 ' + won(p.pension) + ' → <b>투자로 메울 금액 0원</b>'
+      : '생활비 ' + won(c.living) + ' − 연금 ' + won(p.pension) + ' = <b>투자로 메울 월 ' + won(p.need) + '</b>';
 
     /* 은퇴 무렵 명목 금액 */
     var tsub = $('#f-target-sub');
-    if (c.infl && reach && months > 0) {
+    if (covered) {
+      tsub.textContent = '투자로 메울 생활비가 없어 목표 자산이 0원이에요';
+    } else if (c.infl && reach && months > 0) {
       tsub.textContent = '은퇴 무렵 명목으로는 약 ' + wonK(p.target * Math.pow(1 + INFL, months / 12)) +
         ' (물가 연 ' + (INFL * 100).toFixed(1) + '% 반영)';
     } else if (c.infl) {
@@ -197,7 +259,11 @@
     var per = $('#f-period');
     var perSub = $('#f-period-sub');
     per.className = 'fh-period';
-    if (done) {
+    if (covered) {
+      per.classList.add('is-done');
+      per.textContent = '연금만으로 충족 🎉';
+      perSub.textContent = '은퇴 후 생활비를 연금이 전부 채워요 · 이미 자유예요';
+    } else if (done) {
       per.classList.add('is-done');
       per.textContent = '이미 달성';
       perSub.textContent = '현재 자산이 목표 ' + wonK(p.target) + '을 넘었어요';
@@ -230,6 +296,7 @@
     var W = 320, H = 150, L = 7, R = 9, TOP = 26, BOT = 116;
     var yrs = showCross ? months / 12 : (isFinite(months) ? Math.min(months / 12, MAX_MONTHS / 12) : MAX_MONTHS / 12);
     var horizon = clamp(Math.ceil((yrs + 3) / 5) * 5, 5, 50);
+    if (target <= 0) horizon = Math.max(horizon, 10);   /* 연금만으로 충족: 너무 짧은 축을 피한다 */
     var target = p.target;
     var endVal = fFuture(horizon * 12, c, p);
     var farTarget = target > endVal * 1.3;
@@ -250,6 +317,9 @@
     var area = d + 'L' + X(horizon).toFixed(1) + ',' + BOT + ' L' + X(0).toFixed(1) + ',' + BOT + ' Z';
 
     var ty = farTarget ? TOP : Y(target);
+    var targetLbl = target > 0
+      ? '목표 ' + wonK(target) + (farTarget ? ' ↑' : '')
+      : '목표 0원 · 연금으로 충족';
     var out =
       '<defs><linearGradient id="fg" x1="0" y1="0" x2="0" y2="1">' +
       '<stop offset="0%" stop-color="#3182F6" stop-opacity="0.20"/>' +
@@ -258,7 +328,7 @@
       '<path d="' + area + '" fill="url(#fg)"/>' +
       '<path d="' + d + '" fill="none" stroke="#3182F6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>' +
       '<line x1="' + L + '" y1="' + ty.toFixed(1) + '" x2="' + (W - R) + '" y2="' + ty.toFixed(1) + '" stroke="#F04452" stroke-width="1.6" stroke-dasharray="5 4" opacity="0.75"/>' +
-      '<text x="' + (L + 1) + '" y="' + (ty - 5).toFixed(1) + '" font-size="9.5" font-weight="800" fill="#E0505E">목표 ' + wonK(target) + (farTarget ? ' ↑' : '') + '</text>';
+      '<text x="' + (L + 1) + '" y="' + (ty - 5).toFixed(1) + '" font-size="9.5" font-weight="800" fill="#E0505E">' + targetLbl + '</text>';
 
     if (showCross) {
       var cx = X(months / 12);
@@ -282,26 +352,33 @@
     $('#f-axis-c').textContent = horizon + '년';
   }
 
-  /* What-If 레버 3종 */
+  /* What-If 레버 (기본 3종 + 주택연금 OFF일 때 4번째) */
   function fWhatIf(c, p, months, baseOk) {
     var items = [];
+    var covered = p.need <= 0;
 
-    /* 이미 달성: 생활비를 올려도 되는지 확인하는 방향으로 바꿔 보여준다 */
+    /* 이미 달성(또는 연금만으로 충족): 생활비를 올려도 되는지 확인하는 방향으로 바꿔 보여준다 */
     if (c.asset >= p.target) {
       var lUp = Math.min(LEVER.living.max, c.living + 500000);
       var dUp = lUp - c.living;
-      var pUp = fParams(fCfg({ living: lUp }));
-      var mUp = fMonths(fCfg({ living: lUp }), pUp);
+      var cUp = fCfg({ living: lUp });
+      var pUp = fParams(cUp);
+      var mUp = fMonths(cUp, pUp);
+      var upEffect;
+      if (pUp.need <= 0) upEffect = '<b>연금만으로 여전히 충족</b>';
+      else if (mUp <= 0) upEffect = '<b>여전히 이미 달성</b>';
+      else if (mUp <= MAX_MONTHS) upEffect = '<b>약 ' + fSpan(mUp) + ' 후 달성</b>';
+      else upEffect = '<b class="flat">60년 밖</b>';
       $('#f-whatif').innerHTML =
-        '<div class="wi-note">이미 목표 자산을 넘었어요. 은퇴 후 생활비를 더 넉넉하게 잡아도 되는지 확인해 보세요.</div>' +
+        '<div class="wi-note">' + (covered
+          ? '연금만으로 생활비가 충족돼요. 은퇴 후 생활비를 더 넉넉하게 잡아도 되는지 확인해 보세요.'
+          : '이미 목표 자산을 넘었어요. 은퇴 후 생활비를 더 넉넉하게 잡아도 되는지 확인해 보세요.') + '</div>' +
         '<button class="whatif-card" type="button" data-apply="living" data-value="' + lUp + '"' +
         (dUp <= 0 ? ' disabled' : '') + '>' +
         '<span class="wi-ico">🧾</span>' +
         '<span class="wi-txt"><span class="wi-title">' +
         (dUp > 0 ? '목표 생활비를 월 ' + won(dUp) + ' 올리면' : '생활비가 이미 최대 설정이에요') +
-        '</span><span class="wi-effect">' +
-        (mUp <= 0 ? '<b>여전히 이미 달성</b>' : '<b>약 ' + fSpan(mUp) + ' 후 달성</b>') +
-        '</span></span>' +
+        '</span><span class="wi-effect">' + upEffect + '</span></span>' +
         '<span class="wi-apply">' + (dUp <= 0 ? '최대' : '적용') + '</span>' +
         '</button>';
       return;
@@ -327,7 +404,7 @@
       disabled: rAdd <= c.rate
     });
 
-    /* ③ 목표 생활비 -50만원 */
+    /* ③ 목표 생활비 -50만원 (연금은 그대로, 목표 재계산) */
     var lNew = Math.max(LEVER.living.min, c.living - 500000);
     var dLive = c.living - lNew;
     var c3 = fCfg({ living: lNew });
@@ -340,12 +417,26 @@
       disabled: dLive <= 0
     });
 
+    /* ④ 주택연금 OFF일 때만: 켜면 어떤지 미리 보여주고 누르면 바로 켜기 */
+    if (!c.housingOn) {
+      var cH = fCfg({ housingOn: true });
+      var pH = fParams(cH);
+      var mH = fMonths(cH, pH);
+      items.push({
+        key: 'housing', ico: '🏠', value: c.housing,
+        title: '주택연금 월 ' + won(c.housing) + ' 활용하면',
+        months: mH,
+        extra: pH.target < p.target ? '목표 -' + wonK(p.target - pH.target) : '',
+        disabled: false
+      });
+    }
+
     $('#f-whatif').innerHTML = items.map(function (it) {
       var effect;
       if (!isFinite(it.months)) {
         effect = '<b class="flat">저축만으로는 닿지 않아요</b>';
       } else if (it.months <= 0) {
-        effect = '<b>이미 달성</b>';
+        effect = '<b>연금만으로 충족</b>';
       } else if (baseOk) {
         var cut = months - it.months;
         effect = cut > 0
@@ -375,25 +466,54 @@
     else if (key === 'asset') F.asset = clamp(v, LEVER.asset.min, LEVER.asset.max);
     else if (key === 'monthly') F.monthly = clamp(v, LEVER.monthly.min, LEVER.monthly.max);
     else if (key === 'rate') F.rate = clamp(v, 1, 10);
+    else if (key === 'pension') F.pension = clamp(v, LEVER.pension.min, LEVER.pension.max);
+    else if (key === 'housing') {
+      if (v >= LEVER.housing.min) F.housing = clamp(v, LEVER.housing.min, LEVER.housing.max);
+      F.housingOn = true;
+    } else return;
     fRender();
   }
 
-  $('.lever-card').addEventListener('input', function (e) {
-    var el = e.target;
-    if (el.id === 'f-living') F.living = Number(el.value);
-    else if (el.id === 'f-asset') F.asset = Number(el.value);
-    else if (el.id === 'f-monthly') F.monthly = Number(el.value);
-    else return;
-    fRender();
-  });
+  var F_LEVERS = {
+    living: function () { return F.living; },
+    asset: function () { return F.asset; },
+    monthly: function () { return F.monthly; },
+    pension: function () { return F.pension; },
+    housing: function () { return F.housing; }
+  };
 
-  $('.lever-card').addEventListener('click', function (e) {
+  function fLeverInput(e) {
+    var el = e.target;
+    var map = { 'f-living': 'living', 'f-asset': 'asset', 'f-monthly': 'monthly', 'f-pension': 'pension', 'f-housing-amt': 'housing' };
+    var key = map[el.id];
+    if (!key) return;
+    F[key] = Number(el.value);
+    fRender();
+  }
+
+  function fLeverStep(e) {
     var b = e.target.closest('.step');
     if (!b) return;
     var key = b.dataset.lever;
+    if (!F_LEVERS[key]) return;
     var dir = Number(b.dataset.dir);
-    var base = key === 'living' ? F.living : key === 'asset' ? F.asset : F.monthly;
-    fApply(key, base + dir * LEVER[key].step);
+    fApply(key, F_LEVERS[key]() + dir * LEVER[key].step);
+  }
+
+  $('.lever-card').addEventListener('input', fLeverInput);
+  $('.lever-card').addEventListener('click', fLeverStep);
+  $('.housing-card').addEventListener('input', fLeverInput);
+  $('.housing-card').addEventListener('click', function (e) {
+    if (e.target.closest('#f-housing')) return;   /* 토글은 아래에서 처리 */
+    fLeverStep(e);
+  });
+
+  $('#f-housing').addEventListener('click', function () {
+    F.housingOn = !F.housingOn;
+    fRender();
+    toast(F.housingOn
+      ? '주택연금 월 ' + won(F.housing) + '을 반영했어요'
+      : '주택연금을 계산에서 뺐어요');
   });
 
   $('#f-presets').addEventListener('click', function (e) {
@@ -411,7 +531,7 @@
     var b = e.target.closest('[data-apply]');
     if (!b || b.disabled) return;
     fApply(b.dataset.apply, b.dataset.value);
-    toast('레버를 적용했어요');
+    toast(b.dataset.apply === 'housing' ? '주택연금을 켰어요' : '레버를 적용했어요');
   });
 
   $('#f-goto-dca').addEventListener('click', function () {

@@ -881,6 +881,111 @@ input[type="range"]::-moz-range-thumb {
 /* 성장 차트 */
 #f-chart { width: 100%; height: 150px; display: block; }
 
+/* 연금 반영 배지 · 계산 한 줄 */
+.fh-badge {
+  margin-top: 11px;
+  padding: 10px 12px;
+  background: var(--green-weak);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.fh-badge b {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #0A8A5C;
+  letter-spacing: -0.025em;
+  word-break: keep-all;
+}
+.fh-badge span {
+  font-size: 12px;
+  font-weight: 600;
+  color: #4E7C68;
+  word-break: keep-all;
+  font-variant-numeric: tabular-nums;
+}
+.fh-badge.is-covered { background: #E2F7EA; }
+.fh-badge.is-covered b { font-size: 14.5px; }
+.fh-need {
+  margin-top: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--gray-2);
+  word-break: keep-all;
+  font-variant-numeric: tabular-nums;
+}
+.fh-need b { color: var(--ink-2); font-weight: 800; }
+
+/* 주택연금 카드 · 토글 */
+.housing-card { padding: 16px; }
+.housing-head { display: flex; align-items: center; gap: 7px; }
+.housing-ico { font-size: 18px; line-height: 1; }
+.housing-head .lever-label { flex: 1 1 auto; font-size: 15px; font-weight: 800; color: var(--ink); }
+.toggle-state {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--gray-2);
+  font-variant-numeric: tabular-nums;
+}
+.toggle {
+  position: relative;
+  flex: 0 0 auto;
+  width: 54px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #D7DCE2;
+  cursor: pointer;
+  transition: background .18s;
+}
+.toggle::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(25, 31, 40, .22);
+  transition: transform .18s;
+}
+.toggle.is-on { background: var(--green); }
+.toggle.is-on::after { transform: translateX(22px); }
+.toggle:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.housing-desc {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--gray-2);
+  word-break: keep-all;
+}
+.housing-body { margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--line-2); }
+.housing-body .lever { padding-bottom: 2px; }
+.housing-note {
+  margin: 2px 0 0;
+  padding: 9px 11px;
+  background: #F7F9FB;
+  border-radius: 10px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--gray-2);
+  word-break: keep-all;
+}
+.pension-tip {
+  margin: 0 6px 13px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  font-weight: 600;
+  color: #8B95A1;
+  word-break: keep-all;
+}
+.pension-tip b { color: var(--gray); font-weight: 800; }
+
 /* What-If 레버 */
 .sub-title { margin: 18px 4px 4px; font-size: 18px; font-weight: 800; letter-spacing: -0.035em; }
 .sub-desc { margin: 0 4px 10px; font-size: 13px; line-height: 1.5; color: var(--gray-2); font-weight: 600; word-break: keep-all; }
