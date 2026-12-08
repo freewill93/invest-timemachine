@@ -128,7 +128,7 @@ body {
 }
 .section-desc {
   margin: 0 4px 16px;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.55;
   color: var(--gray);
   font-weight: 500;
@@ -202,7 +202,7 @@ body {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--gray-2);
   font-weight: 600;
 }
@@ -222,6 +222,26 @@ body {
 }
 
 /* ---------- 모드1 : 자산 스탯 ---------- */
+.play-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 10px;
+}
+.link-back {
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--gray);
+  padding: 6px 2px;
+  cursor: pointer;
+  letter-spacing: -0.03em;
+}
+.link-back:active { opacity: .6; }
+.play-sc { font-size: 12.5px; font-weight: 700; color: var(--gray-2); }
+
 .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
 .stat {
   background: #fff;
@@ -289,7 +309,7 @@ body {
 .news-move.down { color: var(--blue); background: var(--blue-weak); }
 .news-move.up { color: var(--red); background: var(--red-weak); }
 .news-title { margin: 0 0 8px; font-size: 19.5px; font-weight: 800; line-height: 1.35; letter-spacing: -0.035em; }
-.news-body { margin: 0; font-size: 15px; line-height: 1.62; color: var(--gray); font-weight: 500; }
+.news-body { margin: 0; font-size: 16px; line-height: 1.62; color: var(--gray); font-weight: 500; }
 
 /* ---------- 선택지 버튼 ---------- */
 .choices { display: flex; flex-direction: column; gap: 9px; margin-top: 4px; }
@@ -321,7 +341,7 @@ body {
 }
 .choice-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .choice-txt b { font-size: 16.5px; font-weight: 800; letter-spacing: -0.03em; }
-.choice-txt em { font-style: normal; font-size: 12.5px; font-weight: 600; color: var(--gray-2); line-height: 1.35; }
+.choice-txt em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--gray-2); line-height: 1.35; }
 .choice.hold .choice-ico { background: var(--green-weak); }
 .choice.add .choice-ico { background: var(--blue-weak); }
 .choice.cut .choice-ico { background: var(--red-weak); }
@@ -388,7 +408,7 @@ body {
 .chip:active { transform: scale(.98); }
 .chip .chip-emoji { font-size: 21px; line-height: 1; display: block; margin-bottom: 6px; }
 .chip .chip-name { display: block; font-size: 14.5px; font-weight: 800; letter-spacing: -0.035em; }
-.chip .chip-unit { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 600; color: var(--gray-2); }
+.chip .chip-unit { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 600; color: var(--gray-2); }
 .chip.is-active { border-color: var(--blue); background: #F7FAFF; }
 .chip.is-active .chip-name { color: var(--blue-dark); }
 
@@ -464,7 +484,7 @@ body {
   border-top: 1px solid var(--line-2);
 }
 .result-grid div { display: flex; flex-direction: column; gap: 2px; }
-.result-grid span { font-size: 12px; font-weight: 700; color: var(--gray-2); }
+.result-grid span { font-size: 12.5px; font-weight: 700; color: var(--gray-2); }
 .result-grid b { font-size: 16px; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .result-line {
   margin-top: 16px;
@@ -486,7 +506,7 @@ body {
 .bar-val { font-size: 16px; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .bar-track { height: 14px; border-radius: 999px; background: #EDF0F3; overflow: hidden; }
 .bar-fill { height: 100%; border-radius: 999px; transition: width .5s cubic-bezier(.2, .8, .3, 1); }
-.bar-sub { margin-top: 5px; font-size: 12px; font-weight: 600; color: var(--gray-2); font-variant-numeric: tabular-nums; }
+.bar-sub { margin-top: 5px; font-size: 12.5px; font-weight: 600; color: var(--gray-2); font-variant-numeric: tabular-nums; }
 
 table.cmp { width: 100%; border-collapse: collapse; margin-top: 4px; }
 table.cmp th, table.cmp td { padding: 11px 4px; text-align: right; font-variant-numeric: tabular-nums; }
@@ -541,7 +561,7 @@ table.cmp td.neg { color: var(--blue); }
   justify-content: space-between;
   padding: 12px 2px;
   border-bottom: 1px solid var(--line-2);
-  font-size: 14.5px;
+  font-size: 15px;
 }
 .kv:last-child { border-bottom: 0; }
 .kv span { color: var(--gray); font-weight: 600; }

@@ -127,7 +127,7 @@
     },
     {
       id: 'black2024',
-      emoji: '🇰🇷',
+      emoji: '⚡',
       name: '2024 8월 블랙먼데이',
       index: '코스피',
       dropLabel: '-15%',
@@ -202,6 +202,7 @@
     $('#m1-play').hidden = false;
     $('#m1-result').hidden = true;
     $('#m1-feedback').innerHTML = '';
+    $('#m1-play-name').textContent = M1.sc.emoji + ' ' + M1.sc.name;
     m1RenderTurn();
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
@@ -503,6 +504,8 @@
     }
 
     var cn = M1.counts;
+    var choiceTxt = '버티기 ' + cn.hold + ' · 물타기 ' + cn.add + ' · 손절 ' + cn.cut +
+      (M1.forced ? ' · 강제 매도 1' : '');
 
     var html =
       '<div class="grade-card">' +
@@ -520,8 +523,8 @@
       '<div class="kv"><span>손익</span><b style="color:' + (asset - M1.cashIn >= 0 ? '#F04452' : '#3182F6') + '">' +
       (asset - M1.cashIn >= 0 ? '+' : '') + won(asset - M1.cashIn) + '</b></div>' +
       '<div class="kv"><span>남은 멘탈</span><b>' + M1.mental + ' / 100</b></div>' +
-      '<div class="kv"><span>나의 선택</span><b>버티기 ' + cn.hold + ' · 물타기 ' + cn.add + ' · 손절 ' + cn.cut + '</b></div>' +
-      '<div class="kv"><span>그냥 버텼다면</span><b>' + won(holdAsset) + ' (' + signed(holdRet) + '%)</b></div>' +
+      '<div class="kv"><span>나의 선택</span><b>' + choiceTxt + '</b></div>' +
+      '<div class="kv"><span>물타기 없이 버텼다면</span><b>' + won(holdAsset) + ' (' + signed(holdRet) + '%)</b></div>' +
       '</div></div>' +
 
       '<div class="epilogue">' +
@@ -561,6 +564,16 @@
     });
   }
 
+  $('#m1-play').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-act="back"]');
+    if (!b) return;
+    $('#m1-play').hidden = true;
+    $('#m1-result').hidden = true;
+    $('#m1-setup').hidden = false;
+    $('#m1-feedback').innerHTML = '';
+    M1.locked = true;
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  });
   $('#m1-scenarios').addEventListener('click', function (e) {
     var b = e.target.closest('[data-scenario]');
     if (b) m1Reset(b.dataset.scenario);
@@ -600,7 +613,7 @@
       lose: '커피값도, 주식도 사라졌습니다. 그래도 카페인은 남았죠.'
     },
     {
-      id: 'iphone', emoji: '📱', name: '아이폰 신형 구매', unit: '2년마다 155만원 → 월 6.5만원',
+      id: 'iphone', emoji: '📱', name: '아이폰 신형 구매', unit: '월 6.5만원 (2년마다 교체)',
       monthly: 65000, ticker: 'AAPL', sname: '애플',
       series: { 2020: 132.7, 2021: 177.6, 2022: 129.9, 2023: 192.5, 2024: 250.4, 2025: 278.0 },
       win: '그때 아이폰 대신 애플 주식을 샀다면, 신형 아이폰을 한 대 더 살 수 있었습니다.',
@@ -778,14 +791,14 @@
         '<span class="bar-val">' + won(r.value) + '</span>' +
         '</div>' +
         '<div class="bar-track"><div class="bar-fill" style="width:' + w + '%;background:' + r.color + '"></div></div>' +
-        '<div class="bar-sub"><span style="' + cls + ';font-weight:800">' + signed(r.ret) + '</span> · ' + r.note + '</div>' +
+        '<div class="bar-sub"><span style="' + cls + ';font-weight:800">' + signed(r.ret) + '%</span> · ' + r.note + '</div>' +
         '</div>';
     }).join('');
 
     var table = rows.map(function (r) {
       var cls = r.ret >= 0 ? 'pos' : 'neg';
       return '<tr><td>' + r.name + '</td><td>' + won(r.invested) + '</td><td>' + won(r.value) +
-        '</td><td class="' + cls + '">' + signed(r.ret) + '</td></tr>';
+        '</td><td class="' + cls + '">' + signed(r.ret) + '%</td></tr>';
     }).join('');
 
     $('#m3-result').innerHTML =
@@ -793,7 +806,7 @@
       '<div class="result-hero">매달 ' + won(M3.amount) + ' · ' + M3.years + '년 · 원금 ' + won(invested) + '</div>' +
       '<div class="result-big">' + won(best.value) + '</div>' +
       '<div style="margin-top:6px;font-size:13.5px;font-weight:700;color:#4E5968">가장 많이 늘어난 선택 · ' +
-      best.name + ' <span style="color:' + (best.ret >= 0 ? '#F04452' : '#3182F6') + '">' + signed(best.ret) + '</span></div>' +
+      best.name + ' <span style="color:' + (best.ret >= 0 ? '#F04452' : '#3182F6') + '">' + signed(best.ret) + '%</span></div>' +
       '</div>' +
       '<div class="card"><div class="bars">' + bars + '</div></div>' +
       '<div class="card" style="padding:8px 16px 12px">' +
