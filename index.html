@@ -4,28 +4,27 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#F2F4F6" />
-<meta name="description" content="가구·나이에 맞춘 노후 생활비로 경제적 자유까지 남은 거리를 설계하고, 과거 시장으로 돌아가 투자 감각을 연습하는 재미용 시뮬레이션" />
-<title>⏳ 투자 타임머신</title>
+<meta name="description" content="가구·나이에 맞춘 노후 생활비로 파이어(경제적 자유)까지 남은 거리를 설계하고, 배당·성장 ETF 20종으로 내 조합을 만들어 매달 배당이 얼마씩 쌓이는지 예측하는 재미용 시뮬레이션" />
+<title>은퇴할께요 — 파이어 설계부터 ETF 조합까지</title>
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
 <div class="app">
   <header class="appbar">
     <div class="brand">
-      <span class="brand-emoji" aria-hidden="true">⏳</span>
+      <span class="brand-emoji" aria-hidden="true">🌴</span>
       <div class="brand-txt">
-        <h1>투자 타임머신</h1>
-        <p>경제적 자유 설계부터 시장 연습까지</p>
+        <h1>은퇴할께요</h1>
+        <p>파이어 설계부터 내 ETF 조합까지</p>
       </div>
       <span class="proto">BETA</span>
     </div>
   </header>
 
   <nav class="segment" id="segment" aria-label="탭 선택">
-    <button class="seg-item is-active" data-tab="free" type="button">🎯 자유설계</button>
-    <button class="seg-item" data-tab="dca" type="button">📈 적립식</button>
-    <button class="seg-item" data-tab="spend" type="button">☕ 소비주식</button>
-    <button class="seg-item" data-tab="crash" type="button">🔥 폭락생존</button>
+    <button class="seg-item is-active" data-tab="free" type="button">🎯 은퇴 설계</button>
+    <button class="seg-item" data-tab="etf" type="button">🧩 ETF 조합</button>
+    <button class="seg-item" data-tab="lab" type="button">🧪 실험실</button>
   </nav>
 
   <main class="content">
@@ -235,13 +234,110 @@
         <h3 class="sub-title">더 빨리 모으려면</h3>
         <div class="whatif" id="f-whatif"></div>
 
+        <div class="card etf-cta">
+          <div class="etf-cta-head"><span aria-hidden="true">🧩</span><b>이 금액, 어떤 ETF로 모을까?</b></div>
+          <p class="etf-cta-body">배당·성장 ETF 20종 중에서 골라 조합하면, <b>매달 배당이 얼마씩 쌓이는지</b> 바로 보여 드려요. 지금 조건 그대로 가져갑니다.</p>
+          <button class="btn btn-primary" id="f-goto-etf" type="button">ETF 조합해 보기 →</button>
+        </div>
+
         <button class="btn btn-primary btn-goto" id="f-goto-dca" type="button">매달 넣는 돈으로 지난 10년 돌려보기 →</button>
         <div class="disclaimer">연금·퇴직금은 <b>직접 넣은 가정값</b>이에요. 주택연금 월지급금은 HF가 2026.3.1에 낸 공식 예시표(부부 중 연소자·종신·정액형) 값 사이를 계산해 쓴 숫자예요. 투자 권유가 아닌 <b>재미용 시뮬레이션</b>입니다.</div>
       </div>
     </section>
 
-    <!-- ============ 탭 2 : 월급 적립식 ============ -->
-    <section class="mode" id="tab-dca">
+    <!-- ============ 탭 2 : 🧩 ETF 조합 (신규 핵심) ============ -->
+    <section class="mode" id="tab-etf">
+      <h2 class="section-title">이 돈, 어떤 ETF로<br>모을까?</h2>
+      <p class="section-desc">배당 중심 10종 + 성장 중심 10종, <b>20종</b> 중에서 내 조합을 만들면 <b>매달 배당이 얼마씩 쌓이는지</b> 바로 계산해 드려요.</p>
+
+      <div class="etf-link" id="etf-link" hidden>
+        <span>🎯 <b>은퇴 설계</b>의 모아 둔 돈·매달 넣는 돈을 그대로 가져왔어요</span>
+        <button type="button" id="etf-link-x" aria-label="연동 안내 닫기">✕</button>
+      </div>
+
+      <!-- 적립 계획 -->
+      <div class="card etf-plan">
+        <div class="etf-plan-head">
+          <b>내 적립 계획</b>
+          <button class="help" type="button" data-help="etf" aria-label="ETF 계산 방법 보기">?</button>
+          <span class="etf-plan-badge" id="e-plan-badge" hidden>은퇴 설계와 연결</span>
+        </div>
+        <div class="q-grid">
+          <div class="q-lever">
+            <span class="lever-label">지금 모아 둔 돈</span>
+            <div class="numfield">
+              <input class="num" id="e-asset" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" value="5,000" aria-label="지금 모아 둔 돈, 만원 단위" />
+              <span class="num-unit">만원</span>
+            </div>
+            <p class="lever-msg" id="e-asset-msg" hidden></p>
+          </div>
+          <div class="q-lever">
+            <span class="lever-label">매달 넣는 돈</span>
+            <div class="numfield">
+              <input class="num" id="e-monthly" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" value="100" aria-label="매달 넣는 돈, 만원 단위" />
+              <span class="num-unit">만원</span>
+            </div>
+            <p class="lever-msg" id="e-monthly-msg" hidden></p>
+          </div>
+        </div>
+
+        <div class="etf-sec">
+          <span class="lever-label">모으는 기간</span>
+          <div class="seg-inline etf-years" id="e-years" role="group" aria-label="모으는 기간">
+            <button type="button" data-years="5">5년</button>
+            <button type="button" data-years="10" class="is-active">10년</button>
+            <button type="button" data-years="15">15년</button>
+            <button type="button" data-years="20">20년</button>
+            <button type="button" data-years="retire">은퇴까지</button>
+          </div>
+          <p class="etf-years-note" id="e-years-note">10년 동안 모으는 것으로 계산해요</p>
+        </div>
+
+        <div class="housing-row etf-drip-row">
+          <span class="housing-ico" aria-hidden="true">🔁</span>
+          <span class="lever-label">배당금 다시 넣기</span>
+          <span class="toggle-state" id="e-drip-state">켜짐</span>
+          <button class="toggle is-on" id="e-drip" type="button" role="switch" aria-checked="true" aria-label="배당금 다시 넣기"></button>
+        </div>
+        <p class="etf-drip-desc" id="e-drip-desc">받은 배당으로 ETF를 더 사서, 다음 배당이 늘어나요.</p>
+      </div>
+
+      <!-- 빠른 조합 -->
+      <h3 class="sub-title">빠른 조합</h3>
+      <div class="preset-list" id="e-presets"></div>
+
+      <!-- 내 조합 -->
+      <div class="card sel-panel" id="e-sel-panel"></div>
+
+      <!-- 필터 & 정렬 -->
+      <div class="etf-tools">
+        <div class="etf-filters" id="e-filters" role="group" aria-label="ETF 필터"></div>
+        <div class="etf-sorts">
+          <span class="sort-lbl">정렬</span>
+          <div class="seg-inline etf-sort" id="e-sort" role="group" aria-label="정렬">
+            <button type="button" data-sort="default" class="is-active">기본순</button>
+            <button type="button" data-sort="yield">배당 높은순</button>
+            <button type="button" data-sort="growth">성장 높은순</button>
+          </div>
+        </div>
+      </div>
+      <div class="etf-grid" id="e-catalog"></div>
+
+      <!-- 예측 결과 -->
+      <h3 class="sub-title" id="e-res-title">매달 얼마씩 쌓일까?</h3>
+      <div id="e-result"></div>
+      <div class="disclaimer">배당률·주가 성장률은 <b>2026년 12월 기준 최근 분배율과 과거 평균을 단순화한 가정값</b>이에요. 세금·수수료를 빼지 않은 <b>세전</b> 숫자이고, 미래 수익을 보장하지 않는 <b>재미용 시뮬레이션</b>입니다. 종목 추천이 아니에요.</div>
+    </section>
+
+    <!-- ============ 탭 3 : 🧪 실험실 (기존 타임머신 3종) ============ -->
+    <section class="mode" id="tab-lab">
+      <div class="seg-inline lab-switch" id="lab-switch" role="group" aria-label="실험실 메뉴">
+        <button type="button" data-lab="dca" class="is-active">📈 월급 적립식</button>
+        <button type="button" data-lab="spend">☕ 소비 vs 주식</button>
+        <button type="button" data-lab="crash">🔥 폭락장 생존</button>
+      </div>
+
+      <div class="lab-panel is-active" id="lab-dca">
       <h2 class="section-title">그때부터 모았다면</h2>
       <p class="section-desc">같은 돈을 <b>과거 그 시점</b>부터 모았다면 지금 얼마일까요. 매달 같은 금액을 꾸준히 넣는 방식(<b>적립식</b>)으로, 예적금과 지수·종목을 나란히 비교합니다.</p>
 
@@ -272,10 +368,11 @@
       <p class="basis-note" id="m3-basis"></p>
       <div id="m3-result"></div>
       <div class="disclaimer">과거 <b>연말 종가(Google Finance)</b>와 2026.12.08 현재가를 쓴 <b>재미용 시뮬레이션</b>입니다. 배당 재투자·세금·수수료를 단순 가정했고, 미래 수익을 보장하지 않습니다.</div>
-    </section>
+      </div>
 
-    <!-- ============ 탭 3 : 소비 vs 주식 ============ -->
-    <section class="mode" id="tab-spend">
+      <div class="lab-panel" id="lab-spend">
+
+    <!-- ============ 실험실 · 소비 vs 주식 ============ -->
       <h2 class="section-title">그 소비, 주식이었다면</h2>
       <p class="section-desc">매일 쓰는 작은 소비를 <b>그때부터</b> 같은 금액의 주식으로 바꿨다면? 항목과 기간을 골라 보세요.</p>
 
@@ -304,10 +401,11 @@
       <p class="basis-note" id="m2-basis"></p>
       <div id="m2-result"></div>
       <div class="disclaimer">이 결과는 과거 데이터 기반 <b>재미용 시뮬레이션</b>이며 투자 권유가 아닙니다. 주가는 Google Finance 연말 종가·현재가를 그대로 쓰되, 배당·세금·수수료는 반영하지 않았습니다.</div>
-    </section>
+    </div>
 
-    <!-- ============ 탭 4 : 폭락장 생존 ============ -->
-    <section class="mode" id="tab-crash">
+      <div class="lab-panel" id="lab-crash">
+
+    <!-- ============ 실험실 · 폭락장 생존 ============ -->
       <div id="m1-setup">
         <h2 class="section-title">만약 그때 그 폭락장<br>한복판에 서 있었다면?</h2>
         <p class="section-desc">시작 자산 <b>1,000만원</b>, 전액 투자 상태. 실제 역사의 뉴스를 보며 버틸지, 물탈지, 손절할지 직접 결정하세요.</p>
@@ -370,12 +468,13 @@
       </div>
 
       <div id="m1-result" hidden></div>
+      </div>
     </section>
 
   </main>
 
   <footer class="appfoot">
-    <p>⏳ 투자 타임머신 · 재미용 시뮬레이션</p>
+    <p>🌴 은퇴할께요 · 재미용 시뮬레이션</p>
     <p class="foot-small">모든 콘텐츠는 가정과 과거 데이터에 기반한 엔터테인먼트이며, 종목 추천·매매 신호·투자 자문이 아닙니다.</p>
   </footer>
 </div>

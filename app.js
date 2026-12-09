@@ -1,7 +1,6 @@
 /* =========================================================
-   ⏳ 투자 타임머신 · 4탭 프로토타입 (빌드 없는 순수 JS)
-   1) 🎯 경제적 자유 설계  2) 📈 월급 적립식
-   3) ☕ 소비 vs 주식     4) 🔥 폭락장 생존
+   🌴 은퇴할께요 · 3탭 프로토타입 (빌드 없는 순수 JS)
+   1) 🎯 은퇴 설계   2) 🧩 ETF 조합   3) 🧪 실험실(적립식·소비·폭락장)
    모든 수치는 가정과 과거 데이터를 단순화한 재미용 시뮬레이션입니다.
    ========================================================= */
 (function () {
@@ -59,7 +58,8 @@
   });
 
   /* ---------------- 탭 이동 ---------------- */
-  var TABS = ['free', 'dca', 'spend', 'crash'];
+  var TABS = ['free', 'etf', 'lab'];
+  var LABS = ['dca', 'spend', 'crash'];
   function setTab(t) {
     if (TABS.indexOf(t) < 0) t = 'free';
     $$('.seg-item').forEach(function (b) {
@@ -70,9 +70,26 @@
     });
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
+  var LAB = 'dca';
+  function setLab(name) {
+    if (LABS.indexOf(name) < 0) name = 'dca';
+    LAB = name;
+    $$('#lab-switch button').forEach(function (b) {
+      b.classList.toggle('is-active', b.dataset.lab === name);
+    });
+    $$('.lab-panel').forEach(function (p) {
+      p.classList.toggle('is-active', p.id === 'lab-' + name);
+    });
+  }
   $('#segment').addEventListener('click', function (e) {
     var b = e.target.closest('.seg-item');
     if (b) setTab(b.dataset.tab);
+  });
+  $('#lab-switch').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-lab]');
+    if (!b) return;
+    setLab(b.dataset.lab);
+    window.scrollTo({ top: 0, behavior: 'auto' });
   });
 
   /* =========================================================
@@ -230,6 +247,10 @@
     rank: {
       title: '상위 %는 어떻게 비교했나요',
       body: '2025 국가데이터처 가계금융복지조사(가구 순자산 10분위)와 2025 KB골든라이프 보고서를 기준으로 비교한 값이에요. 나중에는 실제 사용자들의 설정값으로 실시간 순위를 낼 예정이에요.\n\n생활비는 가구·나이의 권장 금액과 나란히 보여 주고, 재산 순위는 집까지 포함한 전체 재산 기준이라 투자한 돈만 넣으면 실제보다 낮게 나와요.'
+    },
+    etf: {
+      title: 'ETF 조합은 이렇게 계산해요',
+      body: '고른 ETF의 배당률과 주가 성장률을 비중대로 섞어서, 매달 넣는 돈이 몇 년 뒤 얼마가 되는지 계산해요.\n\n· 연 평균 배당률 = 고른 ETF 배당률의 비중 평균\n· 연 평균 주가 성장률 = 고른 ETF 성장률의 비중 평균 (배당은 빼고)\n· 배당+성장 합산 = 배당률 + 주가 성장률 (총수익률)\n· 배당금 다시 넣기를 켜면 받은 배당으로 ETF를 더 사서 다음 배당이 늘어나요\n\n배당률·성장률은 2026년 12월 기준 최근 분배율과 과거 평균을 단순화한 가정값이고, 세금·수수료를 빼지 않은 세전 숫자예요.'
     }
   };
 
@@ -1709,8 +1730,29 @@
     m3RenderAmounts();
     m3RenderYears();
     m3Render();
-    setTab('dca');
+    setLab('dca');
+    setTab('lab');
     toast('월 ' + won(F.monthly) + '으로 10년 적립을 비교해요');
+  });
+
+  /* 탭1 결과 → ETF 조합으로 조건 연동 */
+  $('#f-goto-etf').addEventListener('click', function () {
+    var c = fCfg();
+    var p = fParams(c);
+    var months = fMonths(c, p);
+    var years = (isFinite(months) && months >= 12) ? Math.round(months / 12) : Math.max(1, PENSION_AGE - c.age);
+    ETF.asset = Math.max(0, c.asset);
+    ETF.monthly = Math.max(0, c.monthly);
+    ETF.target = Math.max(0, p.target);
+    ETF.retireYears = clamp(years, 1, 60);
+    ETF.yearsMode = 'retire';
+    ETF.fromFree = true;
+    etfRefresh();
+    setTab('etf');
+    var parts = [];
+    if (ETF.asset > 0) parts.push('모아 둔 ' + wonK(ETF.asset));
+    if (ETF.monthly > 0) parts.push('매달 ' + won(ETF.monthly));
+    toast('은퇴 설계의 ' + (parts.length ? parts.join(' · ') + '을 ' : '조건을 ') + '그대로 가져왔어요');
   });
 
   chatStart();
@@ -2224,7 +2266,7 @@
     var ret = (asset / M1.cashIn - 1) * 100;
     openModal(
       '<div class="share-card dark">' +
-      '<div class="s-top">⏳ 투자 타임머신 · 폭락장 생존</div>' +
+      '<div class="s-top">🌴 은퇴할께요 · 실험실 · 폭락장 생존</div>' +
       '<div class="s-title">' + M1.sc.emoji + ' ' + M1.sc.name + '</div>' +
       '<div class="s-big">' + won(asset) + '</div>' +
       '<div class="s-sub">최종 자산 · ' + signed(ret) + '% · 원금 ' + won(M1.cashIn) + '</div>' +
@@ -2414,7 +2456,7 @@
     var ret = (acc.value / acc.invested - 1) * 100;
     openModal(
       '<div class="share-card">' +
-      '<div class="s-top">⏳ 투자 타임머신 · 소비 vs 주식</div>' +
+      '<div class="s-top">🌴 은퇴할께요 · 실험실 · 소비 vs 주식</div>' +
       '<div class="s-title">' + item.emoji + ' ' + item.name + ' → ' + item.sname + '</div>' +
       '<div class="s-big">' + won(acc.value) + '</div>' +
       '<div class="s-sub">' + M2.years + '년 · ' + signed(ret) + '% · 납입 ' + won(acc.invested) + '</div>' +
@@ -2603,7 +2645,616 @@
     m3Render();
   });
 
+  /* =========================================================
+     탭 2 · 🧩 ETF 조합 (배당 10 + 성장 10 = 20종)
+     - 배당률·주가 성장률: 2026-12 기준 최근 분배율·과거 평균을 단순화한 가정값
+     - 배당+성장 합산 = yieldPct + growthPct (배당 제외 순수 가격 성장 기준)
+     - 월 단위 계산: 그달 자산 × 월 배당률 → 배당, 자산 × 월 주가 성장률 + 매달 납입
+       (배당금 다시 넣기 ON이면 배당을 자산에 다시 더한다)
+     ========================================================= */
+  var ETF_CATALOG = [
+    /* [배당 중심 10종] */
+    { id: 'schd', ticker: 'SCHD', name: '미국 배당주 대표', group: 'dividend', market: 'US', pensionOk: false,
+      category: '배당성장', yieldPct: 3.1, growthPct: 8.5, payout: '분기배당', risk: '보통',
+      desc: '미국에서 배당을 꾸준히 주는 우량 기업 100곳에 나눠 담아요.' },
+    { id: 'tdj', ticker: 'TIGER 미국배당다우존스', name: '한국판 SCHD', group: 'dividend', market: 'KR', pensionOk: true,
+      category: '배당성장', yieldPct: 2.9, growthPct: 8.5, payout: '월배당', risk: '보통',
+      desc: '한국에서 살 수 있는 미국 배당주 ETF예요. 매달 배당을 줘요.' },
+    { id: 'jepi', ticker: 'JEPI', name: 'S&P500 월배당 커버드콜', group: 'dividend', market: 'US', pensionOk: false,
+      category: '월배당 커버드콜', yieldPct: 7.8, growthPct: 1.8, payout: '월배당', risk: '보통',
+      desc: 'S&P500에 투자하면서 옵션으로 매달 배당을 늘려요.' },
+    { id: 'jepq', ticker: 'JEPQ', name: '나스닥100 월배당 커버드콜', group: 'dividend', market: 'US', pensionOk: false,
+      category: '월배당 커버드콜', yieldPct: 12.5, growthPct: 2.5, payout: '월배당', risk: '높음',
+      desc: '나스닥100에 옵션을 더해 배당을 크게 높인 ETF예요.' },
+    { id: 'kcc', ticker: 'KODEX 미국배당커버드콜액티브', name: '한국판 DIVO', group: 'dividend', market: 'KR', pensionOk: true,
+      category: '월배당 커버드콜', yieldPct: 10.2, growthPct: 3.0, payout: '월배당', risk: '보통',
+      desc: '미국 배당주와 옵션을 섞어 매달 배당을 주는 국내 ETF예요.' },
+    { id: 'tcbc', ticker: 'TIGER 미국배당다우존스타겟커버드콜2호', name: '배당주+옵션 월배당', group: 'dividend', market: 'KR', pensionOk: true,
+      category: '월배당 커버드콜', yieldPct: 10.3, growthPct: 2.5, payout: '월배당', risk: '보통',
+      desc: '배당주에 옵션을 더해 매달 10% 안팎 배당을 노려요.' },
+    { id: 'vym', ticker: 'VYM', name: '미국 고배당 대형주', group: 'dividend', market: 'US', pensionOk: false,
+      category: '고배당', yieldPct: 2.3, growthPct: 8.0, payout: '분기배당', risk: '보통',
+      desc: '미국에서 배당을 많이 주는 큰 회사에 고루 투자해요.' },
+    { id: 'vig', ticker: 'VIG', name: '미국 배당성장주', group: 'dividend', market: 'US', pensionOk: false,
+      category: '배당성장', yieldPct: 1.5, growthPct: 9.5, payout: '분기배당', risk: '낮음',
+      desc: '10년 넘게 배당을 늘려 온 회사만 모았어요.' },
+    { id: 'o', ticker: 'O', name: '리얼티인컴 (부동산)', group: 'dividend', market: 'US', pensionOk: false,
+      category: '고배당 리츠', yieldPct: 5.5, growthPct: 2.0, payout: '월배당', risk: '보통',
+      desc: '미국 부동산에 투자하고 매달 임대료를 배당으로 줘요.' },
+    { id: 'plusdiv', ticker: 'PLUS 고배당주', name: '국내 대표 고배당', group: 'dividend', market: 'KR', pensionOk: true,
+      category: '고배당', yieldPct: 5.2, growthPct: 4.0, payout: '월배당', risk: '보통',
+      desc: '국내 고배당 기업에 투자하는 ETF예요.' },
+
+    /* [성장 · 안정 중심 10종] */
+    { id: 'voo', ticker: 'VOO', name: '미국 S&P500 대표', group: 'growth', market: 'US', pensionOk: false,
+      category: '미국 대표지수', yieldPct: 1.1, growthPct: 11.0, payout: '분기배당', risk: '보통',
+      desc: '미국 S&P500 지수를 그대로 따라가요. 가장 기본이에요.' },
+    { id: 'tspx', ticker: 'TIGER 미국S&P500', name: '국내 상장 S&P500', group: 'growth', market: 'KR', pensionOk: true,
+      category: '미국 대표지수', yieldPct: 1.1, growthPct: 11.0, payout: '분기배당', risk: '보통',
+      desc: '한국에서 사는 미국 S&P500 ETF예요.' },
+    { id: 'qqqm', ticker: 'QQQM', name: '나스닥100 저보수', group: 'growth', market: 'US', pensionOk: false,
+      category: '성장·기술', yieldPct: 0.5, growthPct: 14.0, payout: '분기배당', risk: '높음',
+      desc: '미국 나스닥100을 저렴한 보수로 따라가요.' },
+    { id: 'tndx', ticker: 'TIGER 미국나스닥100', name: '국내 상장 나스닥100', group: 'growth', market: 'KR', pensionOk: true,
+      category: '성장·기술', yieldPct: 0.5, growthPct: 14.0, payout: '분기배당', risk: '높음',
+      desc: '한국에서 사는 나스닥100 ETF예요.' },
+    { id: 'vt', ticker: 'VT', name: '전 세계 주식', group: 'growth', market: 'US', pensionOk: false,
+      category: '전세계 분산', yieldPct: 1.8, growthPct: 7.5, payout: '분기배당', risk: '보통',
+      desc: '전 세계 주식에 한 번에 나눠 투자해요.' },
+    { id: 'schg', ticker: 'SCHG', name: '미국 대형 성장주', group: 'growth', market: 'US', pensionOk: false,
+      category: '성장·기술', yieldPct: 0.4, growthPct: 13.5, payout: '분기배당', risk: '높음',
+      desc: '미국 대형 성장 기업에 집중해요.' },
+    { id: 'smh', ticker: 'SMH', name: '글로벌 반도체', group: 'growth', market: 'US', pensionOk: false,
+      category: '성장·기술', yieldPct: 0.5, growthPct: 16.0, payout: '분기배당', risk: '높음',
+      desc: '반도체 기업에 집중하는 ETF예요. 오르내림이 커요.' },
+    { id: 'ttech', ticker: 'TIGER 미국테크TOP10 INDXX', name: '미국 빅테크 10', group: 'growth', market: 'KR', pensionOk: true,
+      category: '성장·기술', yieldPct: 0.3, growthPct: 15.0, payout: '분기배당', risk: '높음',
+      desc: '미국 빅테크 10곳을 담았어요.' },
+    { id: 'k200', ticker: 'KODEX 200', name: '한국 코스피200', group: 'growth', market: 'KR', pensionOk: true,
+      category: '한국 대표지수', yieldPct: 1.9, growthPct: 5.0, payout: '분기배당', risk: '보통',
+      desc: '한국 코스피200 대표 지수예요.' },
+    { id: 'tlt', ticker: 'TLT', name: '미국 장기 국채', group: 'growth', market: 'US', pensionOk: false,
+      category: '채권 완충', yieldPct: 4.3, growthPct: 1.0, payout: '월배당', risk: '낮음',
+      desc: '미국 장기 국채에 투자해 주식이 흔들릴 때 완충해요.' }
+  ];
+
+  var ETF_PRESETS = [
+    { id: 'cash', emoji: '💰', name: '월배당 현금흐름', desc: '매달 배당이 들어오는 3종',
+      mix: [['tdj', 40], ['kcc', 40], ['plusdiv', 20]] },
+    { id: 'half', emoji: '⚖️', name: '배당+성장 반반', desc: '배당과 성장을 절반씩',
+      mix: [['schd', 40], ['voo', 40], ['jepi', 20]] },
+    { id: 'fast', emoji: '🚀', name: '은퇴까지 고속성장', desc: '지수·성장 중심 3종',
+      mix: [['tspx', 50], ['tndx', 30], ['tdj', 20]] }
+  ];
+
+  var ETF = {
+    asset: 5000 * MAN, monthly: 100 * MAN,
+    yearsMode: '10', retireYears: PENSION_AGE - AGE_RANGE.def,
+    reinvest: true, filter: 'all', sort: 'default',
+    sel: [], target: 0, fromFree: false
+  };
+
+  function etfById(id) {
+    for (var i = 0; i < ETF_CATALOG.length; i++) if (ETF_CATALOG[i].id === id) return ETF_CATALOG[i];
+    return null;
+  }
+  function etfSelList() {
+    return ETF.sel.map(function (s) { return { e: etfById(s.id), w: s.w }; })
+      .filter(function (x) { return !!x.e; });
+  }
+  function etfWeights() {
+    var list = etfSelList();
+    if (!list.length) return [];
+    var sum = 0;
+    list.forEach(function (x) { sum += x.w; });
+    if (sum <= 0) {
+      var eq = 100 / list.length;
+      return list.map(function (x) { return { e: x.e, w: eq, pct: eq }; });
+    }
+    return list.map(function (x) { return { e: x.e, w: x.w, pct: (x.w / sum) * 100 }; });
+  }
+  function etfMix() {
+    var list = etfWeights();
+    var y = 0, g = 0;
+    list.forEach(function (x) { y += x.e.yieldPct * x.pct / 100; g += x.e.growthPct * x.pct / 100; });
+    return { y: y, g: g, n: list.length, list: list };
+  }
+  function etfYears() {
+    if (ETF.yearsMode === 'retire') return clamp(Math.round(ETF.retireYears), 1, 60);
+    return Number(ETF.yearsMode) || 10;
+  }
+
+  /* 월 단위 시뮬레이션 → { value, principal, monthlyDiv, paid, rows[] } */
+  function etfSim(years, reinvest) {
+    var mix = etfMix();
+    var months = Math.max(1, Math.round(years * 12));
+    var rp = Math.pow(1 + mix.g / 100, 1 / 12) - 1;
+    var ym = mix.y / 100 / 12;
+    var value = ETF.asset, principal = ETF.asset, paid = 0;
+    var rows = [{ year: 0, value: value, principal: principal, div: value * ym, paid: 0 }];
+    for (var m = 1; m <= months; m++) {
+      var div = value * ym;
+      value = value * (1 + rp) + ETF.monthly;
+      principal += ETF.monthly;
+      if (reinvest) value += div; else paid += div;
+      if (m % 12 === 0) {
+        rows.push({ year: m / 12, value: value, principal: principal, div: value * ym, paid: paid });
+      }
+    }
+    return {
+      years: months / 12, months: months, value: value, principal: principal,
+      monthlyDiv: value * ym, paid: paid, rows: rows, mix: mix, reinvest: reinvest
+    };
+  }
+  function etfYearsTxt(sim) {
+    return sim.months % 12 === 0 ? (sim.months / 12) + '년' : sim.months + '개월';
+  }
+  function etfSigned(v) { return (v >= 0 ? '+' : '−') + wonK(Math.abs(v)); }
+
+  function etfSay(sim, yrsTxt) {
+    if (ETF.asset <= 0 && ETF.monthly <= 0) {
+      return '모아 둔 돈이나 매달 넣는 돈을 넣으면 여기에 예상 금액이 나와요.';
+    }
+    if (ETF.monthly > 0) {
+      return '매달 <b>' + won(ETF.monthly) + '</b>씩 ' + yrsTxt + ' 모으면 약 <b>' + wonK(sim.value) +
+        '</b>이 되고, 그때부터 매달 약 <b>' + won(sim.monthlyDiv) + '</b>씩 배당이 들어와요.';
+    }
+    return '지금 있는 <b>' + wonK(ETF.asset) + '</b>을 ' + yrsTxt + ' 두면 약 <b>' + wonK(sim.value) +
+      '</b>이 되고, 그때부터 매달 약 <b>' + won(sim.monthlyDiv) + '</b>씩 배당이 들어와요.';
+  }
+
+  /* ---------------- ETF · 화면 ---------------- */
+  function renderEtfPlan() {
+    var ae = $('#e-asset'), me = $('#e-monthly');
+    if (ae && document.activeElement !== ae) ae.value = fMan(ETF.asset / MAN);
+    if (me && document.activeElement !== me) me.value = fMan(ETF.monthly / MAN);
+    $$('#e-years button').forEach(function (b) {
+      b.classList.toggle('is-active', String(b.dataset.years) === String(ETF.yearsMode));
+    });
+    var y = etfYears();
+    $('#e-years-note').textContent = ETF.yearsMode === 'retire'
+      ? '은퇴까지 ' + y + '년으로 계산해요'
+      : y + '년 동안 모으는 것으로 계산해요';
+    var tg = $('#e-drip');
+    tg.classList.toggle('is-on', ETF.reinvest);
+    tg.setAttribute('aria-checked', ETF.reinvest ? 'true' : 'false');
+    $('#e-drip-state').textContent = ETF.reinvest ? '켜짐' : '꺼짐';
+    $('#e-drip-desc').textContent = ETF.reinvest
+      ? '받은 배당으로 ETF를 더 사서, 다음 배당이 늘어나요.'
+      : '받은 배당은 따로 챙기고, 모은 돈은 주가 성장만큼만 늘어나요.';
+    $('#e-plan-badge').hidden = !ETF.fromFree;
+    $('#etf-link').hidden = !ETF.fromFree;
+  }
+
+  function renderEtfPresets() {
+    var box = $('#e-presets');
+    if (!box) return;
+    var cur = etfSelList().map(function (x) { return x.e.id + ':' + x.w; }).sort().join(',');
+    box.innerHTML = ETF_PRESETS.map(function (p) {
+      var key = p.mix.map(function (m) { return m[0] + ':' + m[1]; }).sort().join(',');
+      var on = key === cur;
+      return '<button class="preset' + (on ? ' is-on' : '') + '" type="button" data-preset="' + p.id + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        '<span class="preset-emoji" aria-hidden="true">' + p.emoji + '</span>' +
+        '<span class="preset-txt"><b>' + p.name + '</b><span>' + p.desc + '</span></span>' +
+        '<span class="preset-go">' + (on ? '적용됨' : '담기') + '</span>' +
+        '</button>';
+    }).join('') +
+      '<button class="preset-reset" type="button" id="e-preset-reset">직접 고르기 초기화</button>';
+  }
+
+  function renderEtfSel() {
+    var box = $('#e-sel-panel');
+    if (!box) return;
+    var list = etfSelList();
+    var sum = 0;
+    list.forEach(function (x) { sum += x.w; });
+    sum = Math.round(sum);
+    var mix = etfMix();
+    if (!list.length) {
+      box.innerHTML = '<div class="sel-head"><b>내 조합 (0종목)</b>' +
+        '<span class="sel-sum is-off">아직 비어 있어요</span></div>' +
+        '<div class="sel-empty"><p>고른 ETF가 없어요</p><span>위 빠른 조합을 누르거나, 아래 20종 중에서 담아 보세요.</span></div>';
+      return;
+    }
+    var head = '<div class="sel-head"><b>내 조합 (' + list.length + '종목)</b>' +
+      '<span class="sel-sum ' + (sum === 100 ? 'is-ok' : 'is-off') + '">합계 ' + sum + '%' +
+      (sum === 100 ? ' · 딱 맞아요' : ' · 비율대로 계산') + '</span></div>';
+    var rows = list.map(function (x) {
+      return '<div class="sel-row">' +
+        '<div class="sel-row-top">' +
+          '<b>' + x.e.ticker + '</b>' +
+          '<span class="sel-pct">' + Math.round(x.w) + '%</span>' +
+          '<button class="sel-x" type="button" data-remove="' + x.e.id + '" aria-label="' + x.e.name + ' 빼기">✕</button>' +
+        '</div>' +
+        '<div class="sel-ctrl">' +
+          '<button class="sel-step" type="button" data-step="-5" data-id="' + x.e.id + '" aria-label="' + x.e.ticker + ' 비중 5% 줄이기">−</button>' +
+          '<div class="sel-track"><i style="width:' + clamp(x.w, 0, 100) + '%"></i></div>' +
+          '<button class="sel-step" type="button" data-step="5" data-id="' + x.e.id + '" aria-label="' + x.e.ticker + ' 비중 5% 늘리기">+</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+    var warn = list.some(function (x) { return x.e.category.indexOf('커버드콜') >= 0; })
+      ? '<p class="sel-warn">배당이 높은 대신 주가가 많이 오르기 어렵다는 점도 같이 보세요.</p>' : '';
+    box.innerHTML = head +
+      '<p class="sel-sub">연 배당 ' + pctText(mix.y) + '% · 연 성장 ' + pctText(mix.g) +
+      '% · 배당+성장 합산 ' + pctText(mix.y + mix.g) + '%</p>' +
+      rows + warn +
+      '<div class="sel-acts">' +
+        '<button class="sel-act" type="button" id="e-equal">균등 배분(1/' + list.length + ')</button>' +
+        '<button class="sel-act" type="button" id="e-round">100%로 맞추기</button>' +
+      '</div>' +
+      '<div class="sel-acts"><button class="sel-act primary" type="button" id="e-jump">예측 결과 보기 ↓</button></div>';
+  }
+
+  function renderEtfCatalog() {
+    var box = $('#e-catalog');
+    if (!box) return;
+    var list = ETF_CATALOG.filter(function (e) {
+      if (ETF.filter === 'dividend') return e.group === 'dividend';
+      if (ETF.filter === 'growth') return e.group === 'growth';
+      if (ETF.filter === 'pension') return e.pensionOk;
+      return true;
+    });
+    if (ETF.sort === 'yield') list = list.slice().sort(function (a, b) { return b.yieldPct - a.yieldPct; });
+    if (ETF.sort === 'growth') list = list.slice().sort(function (a, b) { return b.growthPct - a.growthPct; });
+    box.innerHTML = list.map(function (e) {
+      var on = ETF.sel.some(function (s) { return s.id === e.id; });
+      return '<button class="etf-card' + (on ? ' is-on' : '') + '" type="button" data-etf="' + e.id + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        '<span class="etf-main">' +
+          '<span class="etf-top">' +
+            '<span class="etf-ticker">' + e.ticker + '</span>' +
+            '<span class="etf-badge grp">' + (e.group === 'dividend' ? '💰 배당' : '🚀 성장') + '</span>' +
+            '<span class="etf-badge' + (e.market === 'KR' ? ' kr' : '') + '">' + (e.market === 'KR' ? '국내' : '미국') + '</span>' +
+            (e.pensionOk ? '<span class="etf-badge pen">연금·ISA</span>' : '') +
+          '</span>' +
+          '<span class="etf-name">' + e.name + '</span>' +
+          '<span class="etf-cat">' + e.category + ' · ' + e.payout + ' · 위험 ' + e.risk + '</span>' +
+          '<span class="etf-desc">' + e.desc + '</span>' +
+        '</span>' +
+        '<span class="etf-nums">' +
+          '<b class="dv">' + pctText(e.yieldPct) + '%<i>연 배당</i></b>' +
+          '<b>' + pctText(e.growthPct) + '%<i>연 성장</i></b>' +
+        '</span>' +
+      '</button>';
+    }).join('');
+  }
+
+  function renderEtfFilters() {
+    var box = $('#e-filters');
+    if (!box) return;
+    var chips = [
+      { id: 'all', l: '전체 20' },
+      { id: 'dividend', l: '💰 배당 중심' },
+      { id: 'growth', l: '🚀 성장 중심' },
+      { id: 'pension', l: '🏦 연금·ISA 가능' }
+    ];
+    box.innerHTML = chips.map(function (c) {
+      return '<button class="ef-chip' + (ETF.filter === c.id ? ' is-active' : '') + '" type="button" data-filter="' + c.id + '">' + c.l + '</button>';
+    }).join('');
+    $$('#e-sort button').forEach(function (b) {
+      b.classList.toggle('is-active', b.dataset.sort === ETF.sort);
+    });
+  }
+
+  function etfChart(sim) {
+    var svg = $('#e-chart');
+    if (!svg) return;
+    var rows = sim.rows;
+    var years = sim.years;
+    var W = 320, H = 176, padL = 10, padR = 10, top = 18, bot = 26;
+    var pw = W - padL - padR, ph = H - top - bot;
+    var maxDiv = 1, maxAsset = 1;
+    rows.forEach(function (r) { if (r.div > maxDiv) maxDiv = r.div; if (r.value > maxAsset) maxAsset = r.value; });
+    var gw = pw / years;
+    var bars = '';
+    for (var i = 1; i < rows.length; i++) {
+      var r = rows[i];
+      var cx = padL + (r.year / years) * pw;
+      var bw = Math.max(3, Math.min(18, gw * 0.56));
+      var h = Math.max(2, ph * (r.div / maxDiv));
+      bars += '<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + (top + ph - h).toFixed(1) +
+        '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" fill="' +
+        (i === rows.length - 1 ? '#1B64DA' : '#9FC6FF') + '"/>';
+    }
+    var d = '';
+    rows.forEach(function (r, i) {
+      var x = padL + (r.year / years) * pw;
+      var y = top + ph - ph * (r.value / maxAsset);
+      d += (i === 0 ? 'M' : 'L') + x.toFixed(1) + ',' + y.toFixed(1) + ' ';
+    });
+    var lbl = '';
+    lbl += '<text x="' + padL + '" y="11" font-size="9" font-weight="700" fill="#8B95A1">최대 월 ' + won(maxDiv) + '</text>';
+    lbl += '<text x="' + (W - padR) + '" y="11" font-size="9" font-weight="700" fill="#8B95A1" text-anchor="end">자산 최대 ' + wonK(maxAsset) + '</text>';
+    lbl += '<text x="' + (padL + pw / years).toFixed(1) + '" y="' + (H - 8) + '" font-size="9" font-weight="700" fill="#AEB6BF" text-anchor="middle">1년</text>';
+    if (years >= 6) {
+      lbl += '<text x="' + (padL + pw / 2).toFixed(1) + '" y="' + (H - 8) + '" font-size="9" font-weight="700" fill="#AEB6BF" text-anchor="middle">' + Math.round(years / 2) + '년</text>';
+    }
+    lbl += '<text x="' + (W - padR) + '" y="' + (H - 8) + '" font-size="9" font-weight="700" fill="#AEB6BF" text-anchor="end">' + years + '년</text>';
+    svg.innerHTML =
+      '<line x1="' + padL + '" y1="' + (top + ph) + '" x2="' + (W - padR) + '" y2="' + (top + ph) + '" stroke="#E5E8EB" stroke-width="1"/>' +
+      bars +
+      '<path d="' + d + '" fill="none" stroke="#00C2A8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+      lbl;
+  }
+
+  function renderEtfResult() {
+    var box = $('#e-result');
+    if (!box) return;
+    if (!ETF.sel.length) {
+      box.innerHTML = '<div class="card etf-empty"><b>아직 고른 ETF가 없어요</b>' +
+        '<span>빠른 조합을 고르거나 위에서 ETF를 담으면, 여기에 매달 배당이 얼마씩 쌓이는지 나와요.</span></div>';
+      return;
+    }
+    var years = etfYears();
+    var sim = etfSim(years, ETF.reinvest);
+    var withD = etfSim(years, true);
+    var noD = etfSim(years, false);
+    var diff = withD.monthlyDiv - noD.monthlyDiv;
+    var yrsTxt = etfYearsTxt(sim);
+    var mix = sim.mix;
+    var dripLine = ETF.reinvest
+      ? '배당금을 다시 넣으면 ' + yrsTxt + ' 뒤 매달 받는 배당이 <b>' + won(Math.abs(diff)) + '</b> 더 늘어나요.' +
+        (diff < 1000 ? ' 거의 차이가 없어요.' : '')
+      : '지금은 배당금을 다시 넣지 않아서, 다시 넣을 때보다 매달 받는 배당이 <b>' + won(Math.abs(diff)) + '</b> 적어요.';
+    var targetLine = '';
+    if (ETF.target > 0) {
+      var cross = null;
+      for (var ci = 0; ci < sim.rows.length; ci++) {
+        if (sim.rows[ci].value >= ETF.target) { cross = sim.rows[ci].year; break; }
+      }
+      if (cross === 0) {
+        targetLine = '<div class="eh-target">은퇴 설계 목표 <b>' + wonK(ETF.target) + '</b> — 지금 가진 돈만으로 이미 넘어요 🎉</div>';
+      } else if (cross !== null) {
+        targetLine = '<div class="eh-target">이 조합이면 <b>' + cross + '년차</b>에 은퇴 설계 목표 <b>' + wonK(ETF.target) + '</b>을 넘어요.</div>';
+      } else {
+        targetLine = '<div class="eh-target">' + yrsTxt + ' 뒤에는 은퇴 설계 목표 <b>' + wonK(ETF.target) +
+          '</b>까지 <b>' + wonK(ETF.target - sim.value) + '</b> 남아요.</div>';
+      }
+    }
+    var marks = [1, 3, 5, 10, years].filter(function (v, i, a) {
+      return v >= 1 && v <= years && a.indexOf(v) === i;
+    }).sort(function (a, b) { return a - b; });
+    var ms = marks.map(function (m) {
+      var row = null;
+      for (var i = 0; i < sim.rows.length; i++) if (sim.rows[i].year === m) row = sim.rows[i];
+      if (!row) row = sim.rows[sim.rows.length - 1];
+      var gain = row.value - row.principal;
+      var sub = '원금 ' + wonK(row.principal) + ' · ' + etfSigned(gain);
+      if (!ETF.reinvest) sub += ' · 따로 받은 배당 ' + wonK(row.paid);
+      return '<div class="ms">' +
+        '<div class="ms-yr">' + m + '년</div>' +
+        '<div class="ms-body"><div class="ms-val">' + wonK(row.value) + '</div>' +
+        '<div class="ms-sub">' + sub + '</div></div>' +
+        '<div class="ms-div"><b>' + won(row.div) + '</b><span>매달 배당</span></div>' +
+      '</div>';
+    }).join('');
+    var yearsLabel = ETF.yearsMode === 'retire' ? yrsTxt + ' (은퇴까지)' : yrsTxt;
+    box.innerHTML =
+      '<div class="card etf-hero">' +
+        '<div class="eh-lbl">' + etfSelList().length + '종목 · ' + yearsLabel + ' · 배당금 다시 넣기 ' + (ETF.reinvest ? '켜짐' : '꺼짐') + '</div>' +
+        '<div class="eh-stats">' +
+          '<div class="eh-stat"><b>' + pctText(mix.y) + '%</b><span>연 평균 배당률</span></div>' +
+          '<div class="eh-stat"><b>' + pctText(mix.g) + '%</b><span>연 평균 주가 성장률</span></div>' +
+          '<div class="eh-stat"><b>' + pctText(mix.y + mix.g) + '%</b><span>배당+성장 합산</span></div>' +
+        '</div>' +
+        '<p class="eh-say">' + etfSay(sim, yrsTxt) + '</p>' +
+        '<div class="eh-drip">' + dripLine + '</div>' +
+        targetLine +
+      '</div>' +
+      '<h3 class="sub-title">시점별로 보면</h3>' +
+      '<div class="ms-list">' + ms + '</div>' +
+      '<div class="card chart-card" style="margin-top:12px">' +
+        '<div class="chart-head"><span class="chart-name">매달 받는 배당금</span><span class="chart-turn">1 ~ ' + years + '년차</span></div>' +
+        '<svg id="e-chart" viewBox="0 0 320 176" preserveAspectRatio="none" role="img" aria-label="연차별 월 배당금과 모인 자산"></svg>' +
+        '<div class="chart-foot"><span>막대 = 매달 배당금</span><span>선 = 모인 자산</span></div>' +
+      '</div>';
+    etfChart(sim);
+  }
+
+  function etfRefresh() {
+    renderEtfPlan();
+    renderEtfPresets();
+    renderEtfSel();
+    renderEtfFilters();
+    renderEtfCatalog();
+    renderEtfResult();
+  }
+
+  /* ---------------- ETF · 조작 ---------------- */
+  function etfBalance() {
+    var n = ETF.sel.length;
+    if (!n) return;
+    var base = Math.floor(100 / n), rem = 100 - base * n;
+    ETF.sel.forEach(function (s, i) { s.w = base + (i < rem ? 1 : 0); });
+  }
+  function etfNormalize() {
+    if (!ETF.sel.length) return;
+    var sum = 0;
+    ETF.sel.forEach(function (s) { sum += s.w; });
+    if (sum <= 0) { etfBalance(); return; }
+    var acc = 0, parts = [];
+    ETF.sel.forEach(function (s) {
+      var exact = (s.w / sum) * 100;
+      var fl = Math.floor(exact);
+      parts.push({ s: s, f: fl, r: exact - fl });
+      acc += fl;
+    });
+    var left = 100 - acc;
+    parts.sort(function (a, b) { return b.r - a.r; });
+    parts.forEach(function (p, i) { p.s.w = p.f + (i < left ? 1 : 0); });
+  }
+  function etfToggle(id) {
+    var e = etfById(id);
+    if (!e) return;
+    var idx = -1;
+    ETF.sel.forEach(function (s, i) { if (s.id === id) idx = i; });
+    if (idx >= 0) {
+      ETF.sel.splice(idx, 1);
+      etfNormalize();
+      toast(e.name + '을(를) 뺐어요');
+    } else {
+      ETF.sel.push({ id: id, w: ETF.sel.length ? 20 : 100 });
+      etfNormalize();
+      toast(e.name + '을(를) 담았어요');
+    }
+    etfRefresh();
+  }
+  function etfApplyPreset(pid, silent) {
+    var p = null;
+    ETF_PRESETS.forEach(function (x) { if (x.id === pid) p = x; });
+    if (!p) return;
+    ETF.sel = p.mix.map(function (m) { return { id: m[0], w: m[1] }; });
+    etfRefresh();
+    if (!silent) toast(p.emoji + ' ' + p.name + ' 조합을 담았어요');
+  }
+
+  function etfMoneyInput(el, key) {
+    var raw = el.value.replace(/[^0-9]/g, '');
+    if (raw !== el.value) el.value = raw;
+    var msg = $('#' + (key === 'asset' ? 'e-asset-msg' : 'e-monthly-msg'));
+    if (raw === '') return;
+    var v = Number(raw);
+    var max = key === 'asset' ? 1000000 : 5000;
+    if (!isFinite(v) || v > max) {
+      if (msg) {
+        msg.hidden = false;
+        msg.className = 'lever-msg is-error';
+        msg.textContent = '0만원 ~ ' + max.toLocaleString('ko-KR') + '만원 사이로 입력해 주세요';
+      }
+      return;
+    }
+    if (msg) { msg.hidden = true; msg.textContent = ''; }
+    if (key === 'asset') ETF.asset = v * MAN; else ETF.monthly = v * MAN;
+    renderEtfResult();
+  }
+  function etfMoneyBlur(el, key) {
+    var msg = $('#' + (key === 'asset' ? 'e-asset-msg' : 'e-monthly-msg'));
+    var max = key === 'asset' ? 1000000 : 5000;
+    var v = Number(el.value.replace(/[^0-9]/g, ''));
+    if (el.value === '' || !isFinite(v)) {
+      var back = key === 'asset' ? ETF.asset : ETF.monthly;
+      el.value = fMan(back / MAN);
+      if (msg) {
+        msg.hidden = false;
+        msg.className = 'lever-msg is-warn';
+        msg.textContent = '값이 비어 있어 ' + won(back) + '으로 되돌렸어요';
+      }
+      return;
+    }
+    if (v > max) {
+      el.value = fMan(max);
+      if (key === 'asset') ETF.asset = max * MAN; else ETF.monthly = max * MAN;
+      if (msg) {
+        msg.hidden = false;
+        msg.className = 'lever-msg is-warn';
+        msg.textContent = '범위를 벗어나 ' + max.toLocaleString('ko-KR') + '만원으로 맞췄어요';
+      }
+      renderEtfResult();
+      return;
+    }
+    el.value = fMan(v);
+    if (key === 'asset') ETF.asset = v * MAN; else ETF.monthly = v * MAN;
+    if (msg) { msg.hidden = true; msg.textContent = ''; }
+    renderEtfResult();
+  }
+
+  var ETFTAB = $('#tab-etf');
+  ETFTAB.addEventListener('input', function (e) {
+    var el = e.target;
+    if (!el.classList || !el.classList.contains('num')) return;
+    if (el.id === 'e-asset') etfMoneyInput(el, 'asset');
+    else if (el.id === 'e-monthly') etfMoneyInput(el, 'monthly');
+  });
+  ETFTAB.addEventListener('focusout', function (e) {
+    var el = e.target;
+    if (!el.classList || !el.classList.contains('num')) return;
+    if (el.id === 'e-asset') etfMoneyBlur(el, 'asset');
+    else if (el.id === 'e-monthly') etfMoneyBlur(el, 'monthly');
+  });
+  ETFTAB.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    var el = e.target;
+    if (!el.classList || !el.classList.contains('num')) return;
+    e.preventDefault();
+    el.blur();
+  });
+
+  ETFTAB.addEventListener('click', function (e) {
+    var help = e.target.closest('[data-help]');
+    if (help) { openHelp(help.dataset.help); return; }
+    if (e.target.closest('#etf-link-x')) {
+      ETF.fromFree = false;
+      renderEtfPlan();
+      return;
+    }
+    var pre = e.target.closest('[data-preset]');
+    if (pre) { etfApplyPreset(pre.dataset.preset); return; }
+    if (e.target.closest('#e-preset-reset')) {
+      ETF.sel = [];
+      etfRefresh();
+      toast('내 조합을 비웠어요 · ETF를 직접 담아 보세요');
+      return;
+    }
+    var card = e.target.closest('[data-etf]');
+    if (card) { etfToggle(card.dataset.etf); return; }
+    var rm = e.target.closest('[data-remove]');
+    if (rm) { etfToggle(rm.dataset.remove); return; }
+    var st = e.target.closest('[data-step]');
+    if (st) {
+      var id = st.dataset.id, d = Number(st.dataset.step);
+      ETF.sel.forEach(function (s) { if (s.id === id) s.w = clamp(s.w + d, 0, 100); });
+      etfRefresh();
+      return;
+    }
+    if (e.target.closest('#e-equal')) {
+      etfBalance();
+      etfRefresh();
+      toast('비중을 똑같이 나눴어요');
+      return;
+    }
+    if (e.target.closest('#e-round')) {
+      etfNormalize();
+      etfRefresh();
+      toast('합계를 100%로 맞췄어요');
+      return;
+    }
+    if (e.target.closest('#e-jump')) {
+      var t = $('#e-res-title');
+      if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    if (e.target.closest('#e-drip')) {
+      ETF.reinvest = !ETF.reinvest;
+      renderEtfPlan();
+      renderEtfResult();
+      toast(ETF.reinvest ? '배당금을 다시 넣어 계산해요' : '배당금을 따로 받는 것으로 계산해요');
+      return;
+    }
+    var yb = e.target.closest('#e-years button');
+    if (yb) {
+      ETF.yearsMode = yb.dataset.years;
+      renderEtfPlan();
+      renderEtfResult();
+      return;
+    }
+    var fb = e.target.closest('[data-filter]');
+    if (fb) {
+      ETF.filter = fb.dataset.filter;
+      renderEtfFilters();
+      renderEtfCatalog();
+      return;
+    }
+    var sb = e.target.closest('#e-sort button');
+    if (sb) {
+      ETF.sort = sb.dataset.sort;
+      renderEtfFilters();
+      renderEtfCatalog();
+      return;
+    }
+  });
+
   /* ---------------- 초기화 ---------------- */
+  etfApplyPreset('half', true);
   m1RenderScenarios();
   m2RenderItems();
   m2Render();

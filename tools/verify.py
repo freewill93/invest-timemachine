@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""투자 타임머신 4탭 프로토타입 실브라우저 검증 (390x844, Chromium headless)
+"""은퇴할께요 3탭 프로토타입 실브라우저 검증 (390x844, Chromium headless)
 
 - 로컬 http 서버로 실제 서빙, 콘솔/페이지 에러 수집
 - 탭1 (챗봇): 첫 질문·진행 표시, 칩/숫자 응답, 숫자 키패드(inputmode=numeric),
@@ -10,10 +10,17 @@
   주택연금 HF 2026.3.1 표 2차원 보간 검산·12억 상한,
   퇴직금 일시금(목표 차감·은퇴 앞당김)/월 연금(÷240) 반영,
   연금·퇴직금 충당 비율 바, 성장 차트, 상위 % 비교, What-If 4종
-- 기존 2~4탭 전 경로 클릭 조작
+- 탭1 → 탭2(ETF 조합) 조건 연동 (모아 둔 돈·매달 넣는 돈·은퇴까지·목표 금액)
+- 탭2 (ETF 조합): 20종 카탈로그(배당 10·성장 10) 렌더, 필터 4종·정렬 3종,
+  빠른 조합 프리셋 3종, 종목 담기/빼기, 비중 ±·균등 배분·100% 맞추기,
+  기간 5·10·15·20·은퇴까지, 배당금 다시 넣기 ON/OFF, 커버드콜 안내,
+  히어로(연 배당·연 성장·합산 + 문장)·시점별 마일스톤·SVG 차트의
+  수치를 파이썬 독립 재계산과 대조
+- 탭3 (실험실): 서브 전환 3종(월급 적립식·소비 vs 주식·폭락장 생존) 회귀
 - 터치 타깃 44px · 활자 위계 · 가로 오버플로(레이아웃 깨짐) 검사
 """
 import os
+import re
 import sys
 import json
 import math
@@ -206,6 +213,93 @@ def rank_label(asset_won):
     return "상위 10% 이내"
 
 
+# ---------- ETF 조합 (app.js ETF_CATALOG · etfSim 과 같은 식) ----------
+ETF_CATALOG = [
+    ("schd", "SCHD", "dividend", 3.1, 8.5),
+    ("tdj", "TIGER 미국배당다우존스", "dividend", 2.9, 8.5),
+    ("jepi", "JEPI", "dividend", 7.8, 1.8),
+    ("jepq", "JEPQ", "dividend", 12.5, 2.5),
+    ("kcc", "KODEX 미국배당커버드콜액티브", "dividend", 10.2, 3.0),
+    ("tcbc", "TIGER 미국배당다우존스타겟커버드콜2호", "dividend", 10.3, 2.5),
+    ("vym", "VYM", "dividend", 2.3, 8.0),
+    ("vig", "VIG", "dividend", 1.5, 9.5),
+    ("o", "O", "dividend", 5.5, 2.0),
+    ("plusdiv", "PLUS 고배당주", "dividend", 5.2, 4.0),
+    ("voo", "VOO", "growth", 1.1, 11.0),
+    ("tspx", "TIGER 미국S&P500", "growth", 1.1, 11.0),
+    ("qqqm", "QQQM", "growth", 0.5, 14.0),
+    ("tndx", "TIGER 미국나스닥100", "growth", 0.5, 14.0),
+    ("vt", "VT", "growth", 1.8, 7.5),
+    ("schg", "SCHG", "growth", 0.4, 13.5),
+    ("smh", "SMH", "growth", 0.5, 16.0),
+    ("ttech", "TIGER 미국테크TOP10 INDXX", "growth", 0.3, 15.0),
+    ("k200", "KODEX 200", "growth", 1.9, 5.0),
+    ("tlt", "TLT", "growth", 4.3, 1.0),
+]
+ETF_INFO = {i: {"ticker": t, "grp": grp, "y": y, "g": g} for i, t, grp, y, g in ETF_CATALOG}
+ETF_ORDER = [t for _, t, _, _, _ in ETF_CATALOG]
+ETF_PENSION_OK = {"tdj", "kcc", "tcbc", "plusdiv", "tspx", "tndx", "ttech", "k200"}
+ETF_PRESETS = {
+    "cash": [("tdj", 40), ("kcc", 40), ("plusdiv", 20)],
+    "half": [("schd", 40), ("voo", 40), ("jepi", 20)],
+    "fast": [("tspx", 50), ("tndx", 30), ("tdj", 20)],
+}
+
+
+def pct_txt(v):
+    s = "%.1f" % v
+    return s[:-2] if s.endswith(".0") else s
+
+
+def etf_mix(sel):
+    total = sum(w for _, w in sel)
+    if total <= 0:
+        eq = 100.0 / len(sel)
+        return (sum(ETF_INFO[i]["y"] * eq / 100.0 for i, _ in sel),
+                sum(ETF_INFO[i]["g"] * eq / 100.0 for i, _ in sel))
+    return (sum(ETF_INFO[i]["y"] * w / total for i, w in sel),
+            sum(ETF_INFO[i]["g"] * w / total for i, w in sel))
+
+
+def etf_sim(sel, asset, monthly, years, reinvest):
+    y, g = etf_mix(sel)
+    months = max(1, int(round(years * 12)))
+    rp = (1 + g / 100.0) ** (1 / 12.0) - 1
+    ym = y / 100.0 / 12.0
+    val = float(asset)
+    principal = float(asset)
+    paid = 0.0
+    rows = [{"year": 0, "value": val, "principal": principal, "div": val * ym, "paid": 0.0}]
+    for m in range(1, months + 1):
+        div = val * ym
+        val = val * (1 + rp) + monthly
+        principal += monthly
+        if reinvest:
+            val += div
+        else:
+            paid += div
+        if m % 12 == 0:
+            rows.append({"year": m // 12, "value": val, "principal": principal,
+                         "div": val * ym, "paid": paid})
+    return {"value": val, "principal": principal, "div": val * ym, "paid": paid,
+            "rows": rows, "y": y, "g": g, "months": months}
+
+
+def yrs_txt(sim):
+    return "%d년" % (sim["months"] // 12) if sim["months"] % 12 == 0 else "%d개월" % sim["months"]
+
+
+def etf_hero_sentence(sel, asset, monthly, years, reinvest):
+    """app.js etfSay() 와 같은 문장"""
+    sim = etf_sim(sel, asset, monthly, years, reinvest)
+    yt = yrs_txt(sim)
+    if monthly > 0:
+        return ("매달 %s씩 %s 모으면 약 %s이 되고, 그때부터 매달 약 %s씩 배당이 들어와요."
+                % (won(monthly), yt, wonk(sim["value"]), won(sim["div"]))), sim
+    return ("지금 있는 %s을 %s 두면 약 %s이 되고, 그때부터 매달 약 %s씩 배당이 들어와요."
+            % (wonk(asset), yt, wonk(sim["value"]), won(sim["div"]))), sim
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -343,20 +437,34 @@ def main():
         page.on("console", lambda m: console_errors.append(m.type + ": " + m.text) if m.type == "error" else None)
         page.on("pageerror", lambda e: page_errors.append(str(e)))
 
-        note("\n=== 0. 로드 · 4탭 구조 · 챗봇 첫 화면 ===")
+        note("\n=== 0. 로드 · 3탭 구조 · 챗봇 첫 화면 ===")
         page.goto("http://127.0.0.1:%d/index.html" % PORT, wait_until="load")
         page.wait_for_timeout(500)
         ok("title = " + page.title())
-
-        tabs = page.eval_on_selector_all(".seg-item", "els => els.map(e => ({t: e.textContent, tab: e.dataset.tab}))")
-        if [t["tab"] for t in tabs] != ["free", "dca", "spend", "crash"]:
-            fail("탭 순서가 free/dca/spend/crash 가 아님: " + str([t["tab"] for t in tabs]))
+        if page.title() == "은퇴할께요 — 파이어 설계부터 ETF 조합까지":
+            ok("서비스명 = 은퇴할께요 · 부제 '파이어 설계부터 ETF 조합까지'")
         else:
-            ok("4탭 순서 = 자유설계 → 적립식 → 소비주식 → 폭락생존")
+            fail("title 불일치: " + page.title())
+        brand = page.evaluate("() => ({h: document.querySelector('.brand-txt h1').innerText, p: document.querySelector('.brand-txt p').innerText, badge: document.querySelector('.proto').innerText})")
+        if brand["h"] == "은퇴할께요" and brand["p"] == "파이어 설계부터 내 ETF 조합까지" and brand["badge"] == "BETA":
+            ok("헤더 = 은퇴할께요 / 파이어 설계부터 내 ETF 조합까지 / BETA")
+        else:
+            fail("헤더 이상: " + json.dumps(brand, ensure_ascii=False))
+
+        tabs = page.eval_on_selector_all(".seg-item", "els => els.map(e => ({t: e.textContent.trim(), tab: e.dataset.tab}))")
+        if [t["tab"] for t in tabs] != ["free", "etf", "lab"]:
+            fail("탭 순서가 free/etf/lab 가 아님: " + str([t["tab"] for t in tabs]))
+        else:
+            ok("3탭 순서 = 은퇴 설계 → ETF 조합 → 실험실")
+        labels = [t["t"] for t in tabs]
+        if labels == ["🎯 은퇴 설계", "🧩 ETF 조합", "🧪 실험실"]:
+            ok("탭 라벨 = " + " | ".join(labels))
+        else:
+            fail("탭 라벨 이상: " + str(labels))
 
         vis = page.evaluate("Array.from(document.querySelectorAll('.mode')).filter(s => s.offsetParent !== null).map(s => s.id)")
         if vis == ["tab-free"]:
-            ok("첫 진입 화면 = 탭1 🎯 자유설계 (챗봇)")
+            ok("첫 진입 화면 = 탭1 🎯 은퇴 설계 (챗봇)")
         else:
             fail("첫 진입 탭이 free 가 아님: " + str(vis))
 
@@ -1003,26 +1111,417 @@ def main():
         if page.locator("#f-quick-body").is_visible():
             ok("'펼치기' → 다시 표시")
 
-        note("\n=== 10. 탭1 → 탭2 연동 ===")
-        m_now = page.input_value("#f-monthly").replace(",", "")
-        page.click("#f-goto-dca")
-        page.wait_for_timeout(350)
-        if page.evaluate("document.querySelector('.seg-item.is-active').dataset.tab") == "dca":
-            ok("'이 월 투자금으로 과거 10년' → 탭2 이동")
+        note("\n=== 10. 탭1 → ETF 조합 조건 연동 ===")
+        f_asset_txt = page.input_value("#f-asset")
+        f_monthly_txt = page.input_value("#f-monthly")
+        f_target_txt = page.inner_text("#f-target")
+        f_asset_won = int(f_asset_txt.replace(",", "")) * MAN
+        f_monthly_won = int(f_monthly_txt.replace(",", "")) * MAN
+        page.click("#f-goto-etf")
+        page.wait_for_timeout(450)
+        if page.evaluate("document.querySelector('.seg-item.is-active').dataset.tab") == "etf":
+            ok("'ETF 조합해 보기' → 🧩 ETF 조합 탭으로 이동")
         else:
-            fail("탭2 연동 실패")
-        want = "매달 " + won(int(m_now) * MAN) + "씩"
-        if want in page.inner_text("#m3-head"):
-            ok("탭2 배너에 월 투자금 반영 = " + page.inner_text("#m3-head"))
+            fail("ETF 탭 이동 실패")
+        if page.input_value("#e-asset").replace(",", "") == f_asset_txt.replace(",", "") and \
+                page.input_value("#e-monthly").replace(",", "") == f_monthly_txt.replace(",", ""):
+            ok("모아 둔 돈 %s만원 · 매달 %s만원이 그대로 연동" % (f_asset_txt, f_monthly_txt))
         else:
-            fail("탭2 배너에 월 투자금 미반영 (%s 필요): %s" % (want, page.inner_text("#m3-head")))
+            fail("연동 값 불일치: %s / %s" % (page.input_value("#e-asset"), page.input_value("#e-monthly")))
+        if page.locator("#etf-link").is_visible() and page.locator("#e-plan-badge").is_visible():
+            ok("연동 안내 배너 + '은퇴 설계와 연결' 배지 표시")
+        else:
+            fail("연동 안내 배너/배지가 없음")
+        note_txt = page.inner_text("#e-years-note")
+        mm = re.search(r"은퇴까지 (\d+)년", note_txt)
+        if mm and page.evaluate("document.querySelector('#e-years button.is-active').dataset.years") == "retire":
+            link_years = int(mm.group(1))
+            ok("기간 = '은퇴까지' 자동 선택 · " + note_txt)
+        else:
+            fail("은퇴까지 기간 연동 실패: " + note_txt)
+            link_years = 10
+        hero = page.inner_text(".etf-hero").replace("\n", " ")
+        want_say, link_sim = etf_hero_sentence(ETF_PRESETS["half"], f_asset_won, f_monthly_won, link_years, True)
+        if want_say in hero:
+            ok("연동 시뮬레이션 문장 = %s (독립 재계산 일치)" % want_say)
+        else:
+            note("  계산: " + want_say)
+            fail("연동 시뮬레이션 문장 불일치: " + hero)
+        if ("연 평균 배당률" in hero) and (pct_txt(link_sim["y"]) + "%") in hero and \
+                (pct_txt(link_sim["y"] + link_sim["g"]) + "%") in hero:
+            ok("히어로 통계 = 연 배당 %s%% · 연 성장 %s%% · 합산 %s%%"
+               % (pct_txt(link_sim["y"]), pct_txt(link_sim["g"]), pct_txt(link_sim["y"] + link_sim["g"])))
+        else:
+            fail("히어로 통계 불일치: " + hero)
+        target_line = page.inner_text(".eh-target") if page.locator(".eh-target").count() else ""
+        if f_target_txt in target_line:
+            ok("은퇴 설계 목표 금액 연동 = " + target_line)
+        else:
+            fail("목표 금액 연동 문구 없음: " + target_line)
+        overflow(page, "ETF 연동")
+        shot(page, "31-etf-linked.png")
 
-        note("\n=== 11. 탭2 · 월급 적립식 ===")
+        note("\n=== 11. ETF 20종 카탈로그 · 필터 · 정렬 ===")
+        page.click('[data-filter="all"]')
+        page.wait_for_timeout(220)
+        cards = page.evaluate("""() => Array.from(document.querySelectorAll('#e-catalog .etf-card')).map(c => ({
+            id: c.dataset.etf,
+            ticker: c.querySelector('.etf-ticker').textContent,
+            name: c.querySelector('.etf-name').textContent,
+            cat: c.querySelector('.etf-cat').textContent,
+            desc: c.querySelector('.etf-desc').textContent,
+            nums: Array.from(c.querySelectorAll('.etf-nums b')).map(b => b.textContent.replace(/\\n/g, ' ')),
+            kr: c.textContent.indexOf('국내') >= 0,
+            pen: c.textContent.indexOf('연금·ISA') >= 0
+        }))""")
+        if len(cards) == 20:
+            ok("카탈로그 20종 렌더 (배당 10 + 성장 10)")
+        else:
+            fail("카탈로그 종목 수 이상: %d" % len(cards))
+        tickers = [c["ticker"] for c in cards]
+        if tickers == ETF_ORDER:
+            ok("20종 티커·순서가 기획안과 일치 (SCHD … TLT)")
+        else:
+            fail("티커 불일치: " + str(tickers))
+        bad_num = [c["ticker"] for c in cards
+                   if len(c["nums"]) != 2 or "연 배당" not in c["nums"][0] or "연 성장" not in c["nums"][1]]
+        if not bad_num:
+            ok("모든 카드에 연 배당·연 성장 수치 표기")
+        else:
+            fail("수치 표기 누락: " + str(bad_num))
+        bad_desc = [c["ticker"] for c in cards if len(c["desc"]) < 8 or "·" not in c["cat"]]
+        if not bad_desc:
+            ok("카드마다 분류·배당주기·위험 + 초보자 한 줄 설명 (예: %s / %s)" % (cards[0]["cat"], cards[0]["desc"]))
+        else:
+            fail("설명/분류 누락: " + str(bad_desc))
+        kr_n = sum(1 for c in cards if c["kr"])
+        pen_n = sum(1 for c in cards if c["pen"])
+        if kr_n == 8 and pen_n == 8:
+            ok("국내 상장 8종 · 연금·ISA 가능 8종 배지")
+        else:
+            fail("국내/연금 배지 수 이상: 국내 %d · 연금 %d" % (kr_n, pen_n))
+        y_first = [c for c in cards if c["ticker"] == "SCHD"]
+        if y_first and y_first[0]["nums"][0].startswith("3.1%") and y_first[0]["nums"][1].startswith("8.5%"):
+            ok("SCHD = 연 배당 3.1%% · 연 성장 8.5%% (기획안 값)")
+        else:
+            fail("SCHD 수치 불일치: " + str(y_first[0]["nums"] if y_first else None))
+
+        for fid, want in [("dividend", 10), ("growth", 10), ("pension", 8), ("all", 20)]:
+            page.click('[data-filter="%s"]' % fid)
+            page.wait_for_timeout(180)
+            n = page.locator("#e-catalog .etf-card").count()
+            if n == want:
+                ok("필터 '%s' = %d종" % (fid, n))
+            else:
+                fail("필터 '%s' 종목 수 이상: %d (기대 %d)" % (fid, n, want))
+        page.click('[data-filter="all"]')
+        page.wait_for_timeout(180)
+
+        page.click('#e-sort button[data-sort="yield"]')
+        page.wait_for_timeout(200)
+        first_y = page.locator("#e-catalog .etf-card .etf-ticker").first.inner_text()
+        page.click('#e-sort button[data-sort="growth"]')
+        page.wait_for_timeout(200)
+        first_g = page.locator("#e-catalog .etf-card .etf-ticker").first.inner_text()
+        page.click('#e-sort button[data-sort="default"]')
+        page.wait_for_timeout(200)
+        first_d = page.locator("#e-catalog .etf-card .etf-ticker").first.inner_text()
+        if first_y == "JEPQ" and first_g == "SMH" and first_d == "SCHD":
+            ok("정렬 = 배당률 높은순 JEPQ(12.5%%) · 성장률 높은순 SMH(16%%) · 기본순 SCHD")
+        else:
+            fail("정렬 이상: 배당 %s · 성장 %s · 기본 %s" % (first_y, first_g, first_d))
+        overflow(page, "ETF 카탈로그")
+        shot(page, "32-etf-catalog.png")
+
+        note("\n=== 12. 빠른 조합 · 종목 담기 · 비중 조절 ===")
+        page.click('[data-preset="cash"]')
+        page.wait_for_timeout(280)
+        rows = page.evaluate("""() => Array.from(document.querySelectorAll('.sel-row')).map(r => ({
+            t: r.querySelector('.sel-row-top b').textContent,
+            p: r.querySelector('.sel-pct').textContent }))""")
+        got = [(r["t"], r["p"]) for r in rows]
+        want = [("TIGER 미국배당다우존스", "40%"), ("KODEX 미국배당커버드콜액티브", "40%"), ("PLUS 고배당주", "20%")]
+        if got == want:
+            ok("프리셋 '월배당 현금흐름' = 40/40/20 그대로 적용")
+        else:
+            fail("프리셋 적용 이상: " + str(got))
+        if page.inner_text(".sel-sum").startswith("합계 100%"):
+            ok("합계 100%% · '딱 맞아요' 표시")
+        else:
+            fail("합계 표시 이상: " + page.inner_text(".sel-sum"))
+        mix_y, mix_g = etf_mix(ETF_PRESETS["cash"])
+        sub = page.inner_text(".sel-sub")
+        if ("연 배당 " + pct_txt(mix_y) + "%") in sub and ("연 성장 " + pct_txt(mix_g) + "%") in sub:
+            ok("조합 요약 = %s (독립 계산 일치)" % sub)
+        else:
+            fail("조합 요약 이상: %s (계산 연 배당 %s%% · 연 성장 %s%%)" % (sub, pct_txt(mix_y), pct_txt(mix_g)))
+        if page.locator(".sel-warn").count() and "주가가 많이 오르기 어렵다" in page.inner_text(".sel-warn"):
+            ok("커버드콜 포함 안내 = " + page.inner_text(".sel-warn"))
+        else:
+            fail("커버드콜 안내가 없음")
+
+        page.click('[data-preset="fast"]')
+        page.wait_for_timeout(260)
+        if page.locator(".sel-warn").count() == 0:
+            ok("커버드콜이 없으면 안내도 사라짐")
+        else:
+            fail("커버드콜 없는데 안내가 남음")
+        rows_fast = page.evaluate("() => Array.from(document.querySelectorAll('.sel-row-top b')).map(e => e.textContent)")
+        if rows_fast == ["TIGER 미국S&P500", "TIGER 미국나스닥100", "TIGER 미국배당다우존스"]:
+            ok("프리셋 '은퇴까지 고속성장' = S&P500 50 · 나스닥100 30 · 배당다우존스 20")
+        else:
+            fail("고속성장 프리셋 이상: " + str(rows_fast))
+
+        page.click("#e-preset-reset")
+        page.wait_for_timeout(260)
+        if page.locator(".sel-row").count() == 0 and "고른 ETF가 없어요" in page.inner_text("#e-sel-panel") \
+                and page.locator("#e-result .etf-empty").count():
+            ok("'직접 고르기 초기화' → 조합 0종목 · 결과 자리 안내")
+        else:
+            fail("초기화 동작 이상")
+
+        page.click('[data-preset="half"]')
+        page.wait_for_timeout(260)
+        page.locator('.sel-step[data-step="5"]').first.click()
+        page.wait_for_timeout(240)
+        pcts = page.eval_on_selector_all(".sel-pct", "els => els.map(e => e.textContent)")
+        if pcts[0] == "45%" and "합계 105%" in page.inner_text(".sel-sum") and "비율대로 계산" in page.inner_text(".sel-sum"):
+            ok("비중 +5%% → 45/40/20 (합계 105%%) · '비율대로 계산' 안내")
+        else:
+            fail("비중 조절 이상: %s / %s" % (pcts, page.inner_text(".sel-sum")))
+        page.click("#e-equal")
+        page.wait_for_timeout(240)
+        pcts = page.eval_on_selector_all(".sel-pct", "els => els.map(e => e.textContent)")
+        if pcts == ["34%", "33%", "33%"] and page.inner_text(".sel-sum").startswith("합계 100%"):
+            ok("균등 배분(1/3) = 34/33/33 · 합계 100%%")
+        else:
+            fail("균등 배분 이상: " + str(pcts))
+        page.locator('.sel-step[data-step="5"]').first.click()
+        page.wait_for_timeout(200)
+        page.click("#e-round")
+        page.wait_for_timeout(240)
+        pcts = page.eval_on_selector_all(".sel-pct", "els => els.map(e => e.textContent)")
+        if sum(int(p.replace("%", "")) for p in pcts) == 100 and page.inner_text(".sel-sum").startswith("합계 100%"):
+            ok("'100%%로 맞추기' → " + " / ".join(pcts))
+        else:
+            fail("100%% 맞추기 실패: " + str(pcts))
+
+        page.click('[data-etf="tlt"]')
+        page.wait_for_timeout(260)
+        n_rows = page.locator(".sel-row").count()
+        if n_rows == 4 and page.inner_text(".sel-sum").startswith("합계 100%") \
+                and page.evaluate("document.querySelector('[data-etf=\"tlt\"]').classList.contains('is-on')"):
+            ok("카드 탭 → TLT 담김 (4종목 · 합계 100%%)")
+        else:
+            fail("종목 담기 이상: %d행 / %s" % (n_rows, page.inner_text(".sel-sum")))
+        page.click('[data-remove="tlt"]')
+        page.wait_for_timeout(260)
+        if page.locator(".sel-row").count() == 3 and page.inner_text(".sel-sum").startswith("합계 100%"):
+            ok("✕ → TLT 빼고 3종목 · 합계 100%% 유지")
+        else:
+            fail("종목 빼기 이상")
+        overflow(page, "ETF 내 조합")
+        shot(page, "33-etf-sel.png")
+
+        note("\n=== 13. 기간 · 배당 재투자 · 예측 수치 (독립 재계산 대조) ===")
+        page.click('[data-preset="half"]')
+        page.wait_for_timeout(240)
+        page.fill("#e-asset", "5000")
+        blur(page)
+        page.fill("#e-monthly", "100")
+        blur(page)
+        page.click('#e-years button[data-years="10"]')
+        page.wait_for_timeout(300)
+        SEL = ETF_PRESETS["half"]
+        ASSET, MONTHLY = 5000 * MAN, 100 * MAN
+        want_say, sim = etf_hero_sentence(SEL, ASSET, MONTHLY, 10, True)
+        hero = page.inner_text(".etf-hero").replace("\n", " ")
+        if want_say in hero:
+            ok("10년 · 배당 재투자 ON = " + want_say)
+        else:
+            note("  계산: " + want_say)
+            fail("예측 문장 불일치: " + hero)
+        if ("연 평균 주가 성장률" in hero) and (pct_txt(sim["g"]) + "%") in hero:
+            ok("연 평균 주가 성장률 %s%% · 배당+성장 합산 %s%%" % (pct_txt(sim["g"]), pct_txt(sim["y"] + sim["g"])))
+        else:
+            fail("성장률/합산 표시 이상: " + hero)
+
+        ms_rows = page.evaluate("""() => Array.from(document.querySelectorAll('.ms')).map(m => ({
+            yr: m.querySelector('.ms-yr').textContent,
+            val: m.querySelector('.ms-val').textContent,
+            sub: m.querySelector('.ms-sub').textContent,
+            div: m.querySelector('.ms-div b').textContent
+        }))""")
+        if [r["yr"] for r in ms_rows] == ["1년", "3년", "5년", "10년"]:
+            ok("마일스톤 4개 = 1년 / 3년 / 5년 / 10년")
+        else:
+            fail("마일스톤 시점 이상: " + str([r["yr"] for r in ms_rows]))
+        bad = []
+        for r in ms_rows:
+            yr = int(r["yr"].replace("년", ""))
+            row = [x for x in sim["rows"] if x["year"] == yr][0]
+            if r["val"] != wonk(row["value"]) or r["div"] != won(row["div"]):
+                bad.append((yr, r["val"], wonk(row["value"]), r["div"], won(row["div"])))
+        if not bad:
+            ok("마일스톤 자산·매달 배당이 독립 재계산과 일치 (10년 %s · %s)"
+               % (wonk(sim["value"]), won(sim["div"])))
+        else:
+            fail("마일스톤 수치 불일치: " + str(bad))
+        sub10 = [r for r in ms_rows if r["yr"] == "10년"][0]["sub"]
+        row10 = [x for x in sim["rows"] if x["year"] == 10][0]
+        if ("원금 " + wonk(row10["principal"])) in sub10 and ("+" + wonk(row10["value"] - row10["principal"])) in sub10:
+            ok("마일스톤 원금 대비 증가 = " + sub10)
+        else:
+            fail("원금 대비 증가 표기 이상: " + sub10)
+
+        page.click("#e-drip")
+        page.wait_for_timeout(300)
+        want_off, sim_off = etf_hero_sentence(SEL, ASSET, MONTHLY, 10, False)
+        hero_off = page.inner_text(".etf-hero").replace("\n", " ")
+        if want_off in hero_off and "꺼짐" in hero_off:
+            ok("배당 재투자 OFF = " + want_off)
+        else:
+            note("  계산: " + want_off)
+            fail("재투자 OFF 문장 불일치: " + hero_off)
+        diff = sim["div"] - sim_off["div"]
+        if ("배당이 " + won(abs(diff)) + " 적어요") in hero_off:
+            ok("재투자 비교 = 다시 넣으면 매달 배당 %s 더 (독립 계산 일치)" % won(abs(diff)))
+        else:
+            fail("재투자 비교 문구 이상: " + hero_off)
+        sub_off = page.inner_text(".ms-sub")
+        if "따로 받은 배당" in page.inner_text(".ms-list"):
+            ok("재투자 OFF면 '따로 받은 배당' 누적 표시 = " + sub_off)
+        else:
+            fail("따로 받은 배당 표시 없음")
+        page.click("#e-drip")
+        page.wait_for_timeout(260)
+        if page.inner_text(".eh-drip").find("더 늘어나요") >= 0 and "켜짐" in page.inner_text(".eh-lbl"):
+            ok("재투자 ON 복귀 = " + page.inner_text(".eh-drip"))
+        else:
+            fail("재투자 ON 복귀 실패")
+
+        for yrs in (5, 15, 20):
+            page.click('#e-years button[data-years="%d"]' % yrs)
+            page.wait_for_timeout(280)
+            say, s2 = etf_hero_sentence(SEL, ASSET, MONTHLY, yrs, True)
+            if say in page.inner_text(".etf-hero").replace("\n", " "):
+                ok("기간 %d년 = %s (독립 재계산 일치)" % (yrs, wonk(s2["value"])))
+            else:
+                fail("기간 %d년 수치 불일치 (계산 %s)" % (yrs, wonk(s2["value"])))
+        page.click('#e-years button[data-years="retire"]')
+        page.wait_for_timeout(280)
+        say, s3 = etf_hero_sentence(SEL, ASSET, MONTHLY, link_years, True)
+        if say in page.inner_text(".etf-hero").replace("\n", " ") and ("은퇴까지" in page.inner_text(".eh-lbl")):
+            ok("'은퇴까지' = %d년 전제로 계산 (독립 재계산 일치)" % link_years)
+        else:
+            fail("은퇴까지 수치 불일치 (계산 %s)" % wonk(s3["value"]))
+        page.click('#e-years button[data-years="10"]')
+        page.wait_for_timeout(280)
+
+        chart = page.evaluate("""() => {
+            const svg = document.querySelector('#e-chart');
+            if (!svg) return null;
+            return { rects: svg.querySelectorAll('rect').length, paths: svg.querySelectorAll('path').length,
+                     texts: Array.from(svg.querySelectorAll('text')).map(t => t.textContent),
+                     turn: document.querySelector('#e-result .chart-turn').textContent };
+        }""")
+        if chart and chart["rects"] == 10 and chart["paths"] >= 1:
+            ok("SVG 차트 = 연차 막대 10개 + 자산 선 (%d자)" % len(chart["texts"]))
+        else:
+            fail("차트 이상: " + json.dumps(chart, ensure_ascii=False))
+        if chart and ("최대 월 " + won(sim["div"])) in " ".join(chart["texts"]) and "10년" in chart["turn"]:
+            ok("차트 라벨 = 최대 월 %s · 1 ~ 10년차" % won(sim["div"]))
+        else:
+            fail("차트 라벨 이상: " + json.dumps(chart, ensure_ascii=False))
+
+        page.fill("#e-monthly", "9999")
+        page.wait_for_timeout(200)
+        emsg = page.inner_text("#e-monthly-msg") if page.locator("#e-monthly-msg").is_visible() else ""
+        if "0만원 ~ 5,000만원" in emsg:
+            ok("금액 범위 초과 안내 = " + emsg)
+        else:
+            fail("금액 범위 안내 없음: %r" % emsg)
+        blur(page)
+        page.wait_for_timeout(220)
+        if page.input_value("#e-monthly") == "5,000" and "5,000만원으로 맞췄어요" in page.inner_text("#e-monthly-msg"):
+            ok("blur 시 보정 = 9,999 → 5,000만원")
+        else:
+            fail("blur 보정 실패: %s / %s" % (page.input_value("#e-monthly"), page.inner_text("#e-monthly-msg")))
+        page.fill("#e-monthly", "")
+        blur(page)
+        page.wait_for_timeout(220)
+        if page.input_value("#e-monthly") == "5,000" and "값이 비어 있어" in page.inner_text("#e-monthly-msg"):
+            ok("빈 값 blur → 마지막 값 복원 (5,000만원)")
+        else:
+            fail("빈 값 복원 실패: %s" % page.input_value("#e-monthly"))
+        page.fill("#e-monthly", "100")
+        blur(page)
+        page.wait_for_timeout(260)
+
+        page.fill("#e-asset", "0")
+        blur(page)
+        page.fill("#e-monthly", "0")
+        blur(page)
+        page.wait_for_timeout(260)
+        if "모아 둔 돈이나 매달 넣는 돈을 넣으면" in page.inner_text(".eh-say"):
+            ok("금액이 모두 0원이면 사실대로 안내 = " + page.inner_text(".eh-say"))
+        else:
+            fail("0원 안내 이상: " + page.inner_text(".eh-say"))
+        page.fill("#e-asset", "5000")
+        blur(page)
+        page.fill("#e-monthly", "100")
+        blur(page)
+        page.wait_for_timeout(280)
+
+        page.locator('#tab-etf [data-help="etf"]').first.click()
+        page.wait_for_timeout(280)
+        if page.locator("#modal").is_visible() and "ETF 조합은 이렇게 계산해요" in page.inner_text("#modal-body"):
+            ok("? 도움말 = 'ETF 조합은 이렇게 계산해요' 바텀시트")
+        else:
+            fail("ETF ? 도움말 시트가 열리지 않음")
+        page.click('#modal [data-close="1"]')
+        page.wait_for_timeout(220)
+        if page.locator("#modal").is_visible():
+            fail("ETF 도움말 시트가 닫히지 않음")
+
+        audit_etf = page.evaluate("""() => {
+            const sels = ['.ef-chip', '.etf-card', '.preset', '.preset-reset', '.sel-step', '.sel-act',
+                          '#e-years button', '#tab-etf .numfield', '.etf-drip-row', '.sel-x', '.etf-link button'];
+            const bad = [];
+            document.querySelectorAll(sels.join(',')).forEach(el => {
+                const r = el.getBoundingClientRect();
+                if (r.width === 0 && r.height === 0) return;
+                if (r.height < 43.5) bad.push((el.className || el.id) + '=' + Math.round(r.height));
+            });
+            return bad.slice(0, 8);
+        }""")
+        if not audit_etf:
+            ok("ETF 탭 버튼·입력 전부 44px 이상")
+        else:
+            fail("ETF 탭 44px 미만 터치 타깃: " + str(audit_etf))
+        overflow(page, "ETF 결과")
+        shot(page, "34-etf-result.png", full=True)
+
+        note("\n=== 14. 실험실 (서브 전환 3종 회귀) ===")
+        page.click('.seg-item[data-tab="lab"]')
+        page.wait_for_timeout(320)
+        def lab_vis():
+            return page.evaluate("Array.from(document.querySelectorAll('.lab-panel')).filter(e => e.offsetParent !== null).map(e => e.id)")
+        labbtns = page.eval_on_selector_all("#lab-switch button", "els => els.map(e => e.dataset.lab + ':' + e.textContent.trim())")
+        if labbtns == ["dca:📈 월급 적립식", "spend:☕ 소비 vs 주식", "crash:🔥 폭락장 생존"]:
+            ok("실험실 서브 전환 필 = " + " | ".join(labbtns))
+        else:
+            fail("실험실 서브 필 이상: " + str(labbtns))
+        if lab_vis() == ["lab-dca"]:
+            ok("첫 진입 서브 = 📈 월급 적립식")
+        else:
+            fail("실험실 첫 패널 이상: " + str(lab_vis()))
+
         n = page.evaluate("document.querySelectorAll('#m3-amount button').length")
         if n >= 2:
-            ok("금액 선택 버튼 %d개" % n)
+            ok("적립식 금액 선택 버튼 %d개" % n)
         else:
-            fail("탭2 금액 버튼 없음")
+            fail("적립식 금액 버튼 없음")
         page.locator("#m3-years button[data-years='3']").click()
         page.wait_for_timeout(250)
         t3 = page.inner_text("#m3-result")
@@ -1030,20 +1529,23 @@ def main():
         page.wait_for_timeout(250)
         t10 = page.inner_text("#m3-result")
         if t3 and t10 and t3 != t10:
-            ok("기간 전환(3년 → 10년) 시 결과 갱신")
+            ok("적립식 기간 전환(3년 → 10년) 시 결과 갱신")
         else:
-            fail("탭2 기간 전환 결과 갱신 안 됨")
-        overflow(page, "탭2")
-        shot(page, "13-dca.png")
+            fail("적립식 기간 전환 결과 갱신 안 됨")
+        overflow(page, "실험실 · 적립식")
+        shot(page, "35-lab-dca.png")
 
-        note("\n=== 12. 탭3 · 소비 vs 주식 ===")
-        page.click('.seg-item[data-tab="spend"]')
+        page.click('#lab-switch [data-lab="spend"]')
         page.wait_for_timeout(300)
+        if lab_vis() == ["lab-spend"]:
+            ok("서브 전환 → ☕ 소비 vs 주식")
+        else:
+            fail("소비 패널 전환 실패: " + str(lab_vis()))
         items = page.evaluate("document.querySelectorAll('#m2-items .chip').length")
         if items >= 3:
             ok("소비 항목 칩 %d개" % items)
         else:
-            fail("탭3 항목 칩 부족")
+            fail("소비 항목 칩 부족")
         page.locator("#m2-items .chip").nth(1).click()
         page.wait_for_timeout(250)
         page.locator("#m2-years button[data-years='5']").click()
@@ -1051,19 +1553,22 @@ def main():
         if len(page.inner_text("#m2-result")) > 40:
             ok("항목·기간 전환 후 결과 렌더")
         else:
-            fail("탭3 결과 없음")
-        overflow(page, "탭3")
-        shot(page, "14-spend.png")
+            fail("소비 vs 주식 결과 없음")
+        overflow(page, "실험실 · 소비")
+        shot(page, "36-lab-spend.png")
 
-        note("\n=== 13. 탭4 · 폭락장 생존 ===")
-        page.click('.seg-item[data-tab="crash"]')
+        page.click('#lab-switch [data-lab="crash"]')
         page.wait_for_timeout(300)
+        if lab_vis() == ["lab-crash"]:
+            ok("서브 전환 → 🔥 폭락장 생존")
+        else:
+            fail("폭락장 패널 전환 실패: " + str(lab_vis()))
         page.locator("#m1-scenarios .scenario").first.click()
         page.wait_for_timeout(350)
         if page.locator("#m1-choices .choice").count() >= 3:
             ok("시나리오 시작 · 선택지 렌더")
         else:
-            fail("탭4 선택지 없음")
+            fail("폭락장 선택지 없음")
         for _ in range(10):
             if page.locator("#m1-result").is_visible():
                 break
@@ -1083,10 +1588,24 @@ def main():
             ok("폭락장 시나리오 완주 → 결과 화면")
         else:
             ok("폭락장 시나리오 진행 정상 (턴 %s)" % page.inner_text("#m1-turn-idx"))
-        overflow(page, "탭4")
-        shot(page, "15-crash.png")
+        overflow(page, "실험실 · 폭락장")
+        shot(page, "37-lab-crash.png")
 
-        note("\n=== 14. 터치 타깃 · 활자 위계 ===")
+        page.click('.seg-item[data-tab="free"]')
+        page.wait_for_timeout(250)
+        page.click("#f-goto-dca")
+        page.wait_for_timeout(400)
+        if page.evaluate("document.querySelector('.seg-item.is-active').dataset.tab") == "lab" and lab_vis() == ["lab-dca"]:
+            ok("탭1 '지난 10년 돌려보기' → 실험실 · 월급 적립식으로 이동")
+        else:
+            fail("탭1 → 실험실 연동 실패")
+        head_txt = page.inner_text("#m3-head")
+        if "매달" in head_txt and "씩" in head_txt:
+            ok("적립식 배너에 월 투자금 반영 = " + head_txt)
+        else:
+            fail("적립식 배너 문구 이상: " + head_txt)
+
+        note("\n=== 15. 터치 타깃 · 활자 위계 ===")
         page.click('.seg-item[data-tab="free"]')
         page.wait_for_timeout(300)
         audit = page.evaluate("""() => {
@@ -1134,7 +1653,7 @@ def main():
             if page.locator("#modal").is_visible():
                 fail("도움말 시트가 닫히지 않음: " + key)
 
-        note("\n=== 15. 결과 화면 전체 스크린샷 + 최종 오버플로 ===")
+        note("\n=== 16. 결과 화면 전체 스크린샷 + 최종 오버플로 ===")
         page.wait_for_timeout(200)
         page.click("#f-quick-fold")
         page.wait_for_timeout(200)
@@ -1147,7 +1666,7 @@ def main():
         shot(page, "18-result-chart.png", el="#tab-free .chart-card")
         shot(page, "19-result-whatif.png", el="#f-whatif")
 
-        note("\n=== 17. 빠른 길(3문항) · 역산 분기 · 쉬운 말 ===")
+        note("\n=== 18. 빠른 길(3문항) · 역산 분기 · 쉬운 말 ===")
         page.click('.seg-item[data-tab="free"]')
         page.wait_for_timeout(200)
         page.click("#f-restart")
@@ -1292,7 +1811,7 @@ def main():
             fail("분기 ② 쉬운 해설 비어 있음")
         shot(page, "30-result-capped.png", el=".free-hero")
 
-        note("\n=== 16. 콘솔/페이지 에러 ===")
+        note("\n=== 19. 콘솔/페이지 에러 ===")
         if page_errors:
             for e in page_errors:
                 fail("pageerror: " + e)

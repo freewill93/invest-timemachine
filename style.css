@@ -1,5 +1,5 @@
 /* =========================================================
-   투자 타임머신 · 토스 미니앱 감성 모바일 프로토타입
+   은퇴할께요 · 토스 미니앱 감성 모바일 프로토타입
    ========================================================= */
 :root {
   --bg: #F2F4F6;
@@ -1733,3 +1733,373 @@ table.cmp td.neg { color: var(--blue); }
   color: var(--gray);
   word-break: keep-all;
 }
+
+/* =========================================================
+   은퇴할께요 · 3탭 개편 (실험실 · ETF 조합)
+   ========================================================= */
+
+/* ---------- 상단 탭 (3개) ---------- */
+.seg-item { font-size: 13px; padding: 13px 2px; }
+
+/* ---------- 실험실 서브 전환 ---------- */
+.lab-switch { margin: 2px 0 16px; gap: 4px; }
+.lab-switch button { display: flex; align-items: center; justify-content: center; min-height: 44px; font-size: 12.5px; padding: 8px 2px; letter-spacing: -0.04em; }
+.lab-panel { display: none; }
+.lab-panel.is-active { display: block; animation: fadeUp .22s ease-out; }
+
+/* ---------- 탭1 → ETF 조합 CTA ---------- */
+.etf-cta { padding: 17px 16px 16px; background: #F3F6FF; border: 1px solid #DDE6FF; }
+.etf-cta-head { display: flex; align-items: center; gap: 7px; }
+.etf-cta-head span { font-size: 19px; line-height: 1; }
+.etf-cta-head b { font-size: 16px; font-weight: 800; letter-spacing: -0.035em; }
+.etf-cta-body {
+  margin: 7px 0 13px;
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--gray);
+  word-break: keep-all;
+}
+.etf-cta-body b { color: var(--ink-2); font-weight: 800; }
+
+/* ---------- ETF · 연동 안내 ---------- */
+.etf-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 11px 12px;
+  background: var(--blue-weak);
+  border-radius: 13px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--blue-dark);
+  line-height: 1.4;
+}
+.etf-link span { flex: 1 1 auto; min-width: 0; }
+.etf-link b { font-weight: 800; }
+.etf-link button {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 9px;
+  background: rgba(27, 100, 218, .1);
+  color: var(--blue-dark);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* ---------- ETF · 적립 계획 ---------- */
+.etf-plan { padding: 16px 16px 8px; }
+.etf-plan-head { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; }
+.etf-plan-head b { font-size: 16px; font-weight: 800; letter-spacing: -0.035em; }
+.etf-plan-badge {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--blue-dark);
+  background: var(--blue-weak);
+  padding: 4px 7px;
+  border-radius: 7px;
+  letter-spacing: -0.02em;
+}
+.etf-sec { margin: 12px 0 4px; }
+.etf-sec > .lever-label { display: block; margin: 0 0 8px; }
+.etf-years { gap: 4px; margin-bottom: 6px; }
+.etf-years button { display: flex; align-items: center; justify-content: center; min-height: 44px; font-size: 13px; padding: 6px 1px; letter-spacing: -0.05em; }
+.etf-years-note {
+  margin: 0 2px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gray-2);
+}
+.etf-drip-row { border-top: 1px solid var(--line-2); margin-top: 4px; }
+.etf-drip-desc {
+  margin: 0 0 10px 24px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  font-weight: 500;
+  color: var(--gray-2);
+  word-break: keep-all;
+}
+
+/* ---------- ETF · 빠른 조합 ---------- */
+.preset-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.preset {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 2px solid transparent;
+  background: #fff;
+  border-radius: 16px;
+  padding: 13px 14px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition: border-color .16s, background .16s, transform .12s;
+}
+.preset:active { transform: scale(.99); }
+.preset.is-on { border-color: var(--blue); background: #F7FAFF; }
+.preset-emoji { font-size: 21px; line-height: 1; flex: 0 0 auto; }
+.preset-txt { flex: 1 1 auto; min-width: 0; }
+.preset-txt b { display: block; font-size: 15px; font-weight: 800; letter-spacing: -0.035em; }
+.preset-txt span { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 600; color: var(--gray-2); }
+.preset-go {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: var(--line-2);
+  color: var(--gray);
+}
+.preset.is-on .preset-go { background: var(--blue); color: #fff; }
+.preset-reset {
+  width: 100%;
+  border: 1px dashed #CBD3DC;
+  background: transparent;
+  border-radius: 14px;
+  padding: 13px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--gray-2);
+  cursor: pointer;
+}
+
+/* ---------- ETF · 내 조합 ---------- */
+.sel-panel { padding: 16px; }
+.sel-head { display: flex; align-items: baseline; gap: 8px; }
+.sel-head b { font-size: 16px; font-weight: 800; letter-spacing: -0.035em; }
+.sel-sum { margin-left: auto; font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sel-sum.is-ok { color: var(--green); }
+.sel-sum.is-off { color: var(--blue-dark); }
+.sel-sub {
+  margin: 4px 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gray-2);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.sel-row { padding: 11px 0 2px; border-top: 1px solid var(--line-2); }
+.sel-row-top { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; }
+.sel-row-top b { flex: 1 1 auto; min-width: 0; font-size: 13.5px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.3; word-break: keep-all; }
+.sel-row-top .sel-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--gray-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sel-pct { font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.sel-x {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  margin: -8px -8px -8px 0;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  color: var(--gray-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.sel-ctrl { display: flex; align-items: center; gap: 8px; }
+.sel-step {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border: 2px solid var(--line);
+  background: #fff;
+  border-radius: 12px;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+.sel-step:active { background: var(--line-2); }
+.sel-track { flex: 1 1 auto; min-width: 0; height: 14px; border-radius: 999px; background: #EDF0F3; overflow: hidden; }
+.sel-track i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #4C9BFF, #1B64DA); transition: width .25s ease; }
+.sel-acts { display: flex; gap: 8px; margin-top: 14px; }
+.sel-act {
+  flex: 1 1 0;
+  min-height: 46px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--line-2);
+  color: var(--gray);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  cursor: pointer;
+}
+.sel-act.primary { background: var(--blue-weak); color: var(--blue-dark); }
+.sel-warn {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  background: #FFF8E6;
+  border-radius: 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  font-weight: 600;
+  color: #8A5A00;
+}
+.sel-empty { padding: 6px 0 2px; }
+.sel-empty p { margin: 0 0 2px; font-size: 13.5px; font-weight: 700; color: var(--ink-2); }
+.sel-empty span { display: block; font-size: 12.5px; font-weight: 600; color: var(--gray-2); line-height: 1.45; }
+
+/* ---------- ETF · 필터 & 정렬 ---------- */
+.etf-tools { margin: 18px 0 10px; }
+.etf-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.ef-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border: 0;
+  background: #fff;
+  color: var(--gray);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  padding: 11px 12px;
+  border-radius: 999px;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+.ef-chip.is-active { background: var(--ink); color: #fff; }
+.etf-sorts { display: flex; align-items: center; gap: 8px; }
+.sort-lbl { flex: 0 0 auto; font-size: 11.5px; font-weight: 800; color: var(--gray-2); }
+.etf-sort { flex: 1 1 auto; margin: 0; gap: 4px; padding: 4px; }
+.etf-sort button { display: flex; align-items: center; justify-content: center; min-height: 44px; font-size: 11.5px; padding: 6px 2px; letter-spacing: -0.05em; }
+
+/* ---------- ETF · 종목 카드 ---------- */
+.etf-grid { display: flex; flex-direction: column; gap: 8px; }
+.etf-card {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  border: 2px solid transparent;
+  background: #fff;
+  border-radius: 16px;
+  padding: 13px 13px 12px;
+  font: inherit;
+  color: inherit;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition: border-color .16s, background .16s, transform .12s;
+}
+.etf-card:active { transform: scale(.99); }
+.etf-card.is-on { border-color: var(--blue); background: #F7FAFF; }
+.etf-main { display: block; flex: 1 1 auto; min-width: 0; }
+.etf-top { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-bottom: 3px; }
+.etf-ticker { font-size: 12px; font-weight: 800; color: var(--blue-dark); letter-spacing: 0; }
+.etf-badge {
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: var(--line-2);
+  color: var(--gray-2);
+  letter-spacing: -0.01em;
+}
+.etf-badge.kr { background: #E5F8F1; color: #0B8A5C; }
+.etf-badge.pen { background: #EEEBFF; color: #5A43C9; }
+.etf-badge.grp { background: #E8F3FF; color: var(--blue-dark); }
+.etf-name { display: block; margin-top: 1px; font-size: 14.5px; font-weight: 800; letter-spacing: -0.04em; line-height: 1.3; }
+.etf-cat { display: block; margin-top: 3px; font-size: 11px; font-weight: 600; color: var(--gray-2); }
+.etf-desc { display: block; margin-top: 5px; font-size: 12px; line-height: 1.45; font-weight: 500; color: var(--gray); word-break: keep-all; }
+.etf-nums { flex: 0 0 auto; width: 66px; text-align: right; display: flex; flex-direction: column; gap: 6px; }
+.etf-nums b { display: block; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1.25; }
+.etf-nums b.dv { color: var(--green); }
+.etf-nums b i { display: block; font-style: normal; margin-top: 1px; font-size: 10px; font-weight: 700; color: var(--gray-2); letter-spacing: -0.02em; }
+
+/* ---------- ETF · 결과 ---------- */
+.etf-hero { padding: 18px; }
+.eh-lbl { font-size: 12px; font-weight: 800; color: var(--gray-2); letter-spacing: -0.02em; }
+.eh-stats { display: flex; gap: 6px; margin-top: 10px; }
+.eh-stat { flex: 1 1 0; min-width: 0; background: #F7F9FB; border-radius: 12px; padding: 10px 5px; text-align: center; }
+.eh-stat b { display: block; font-size: 15.5px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+.eh-stat span { display: block; margin-top: 2px; font-size: 10.5px; font-weight: 700; color: var(--gray-2); letter-spacing: -0.03em; }
+.eh-say {
+  margin: 14px 0 0;
+  font-size: 15.5px;
+  line-height: 1.55;
+  font-weight: 700;
+  color: var(--ink-2);
+  letter-spacing: -0.03em;
+  word-break: keep-all;
+  font-variant-numeric: tabular-nums;
+}
+.eh-say b { color: var(--ink); font-weight: 800; }
+.eh-drip {
+  margin-top: 12px;
+  padding: 11px 12px;
+  background: var(--blue-weak);
+  border-radius: 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  font-weight: 700;
+  color: var(--blue-dark);
+  word-break: keep-all;
+}
+.eh-drip b { font-weight: 800; }
+.eh-target {
+  margin-top: 9px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  font-weight: 600;
+  color: var(--gray);
+  word-break: keep-all;
+  font-variant-numeric: tabular-nums;
+}
+.eh-target b { color: var(--ink-2); font-weight: 800; }
+.ms-list { display: flex; flex-direction: column; gap: 8px; }
+.ms {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 13px;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+.ms-yr {
+  flex: 0 0 auto;
+  width: 48px;
+  padding: 9px 2px;
+  text-align: center;
+  border-radius: 10px;
+  background: var(--blue-weak);
+  color: var(--blue-dark);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+.ms-body { flex: 1 1 auto; min-width: 0; }
+.ms-val { font-size: 15px; font-weight: 800; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
+.ms-sub { margin-top: 2px; font-size: 11.5px; font-weight: 600; color: var(--gray-2); line-height: 1.4; font-variant-numeric: tabular-nums; }
+.ms-div { flex: 0 0 auto; text-align: right; }
+.ms-div b { display: block; font-size: 13.5px; font-weight: 800; color: var(--green); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.ms-div span { display: block; font-size: 10px; font-weight: 700; color: var(--gray-2); margin-top: 1px; }
+.etf-empty { padding: 22px 16px; text-align: center; }
+.etf-empty b { display: block; font-size: 15px; font-weight: 800; letter-spacing: -0.03em; }
+.etf-empty span { display: block; margin-top: 5px; font-size: 12.5px; font-weight: 600; color: var(--gray-2); line-height: 1.5; }
+
+#e-chart { display: block; width: 100%; height: 168px; }
