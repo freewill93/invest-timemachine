@@ -2103,3 +2103,146 @@ table.cmp td.neg { color: var(--blue); }
 .etf-empty span { display: block; margin-top: 5px; font-size: 12.5px; font-weight: 600; color: var(--gray-2); line-height: 1.5; }
 
 #e-chart { display: block; width: 100%; height: 168px; }
+
+/* =========================================================
+   정적 안내 본문 (계산기 UI 아래 · 검색 유입·광고 심사용)
+   ========================================================= */
+.seo { padding: 26px 16px 6px; }
+.seo-title {
+  margin: 0 0 8px;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+}
+.seo-lead {
+  margin: 0 0 14px;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.7;
+  color: var(--gray);
+}
+.seo-card {
+  background: var(--card);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 18px 16px;
+  margin-bottom: 12px;
+}
+.seo-card h3 {
+  margin: 0 0 10px;
+  font-size: 15.5px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.seo-card p {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+.seo-card p:last-child { margin-bottom: 0; }
+.seo-card b { font-weight: 800; color: var(--ink); }
+.seo-card a {
+  color: var(--blue-dark);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.seo-tbl-wrap {
+  margin: 10px 0 12px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 12px;
+}
+.seo-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.seo-tbl caption {
+  caption-side: top;
+  padding-bottom: 6px;
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--gray-2);
+}
+.seo-tbl th,
+.seo-tbl td {
+  padding: 9px 8px;
+  text-align: left;
+  vertical-align: top;
+  line-height: 1.5;
+  border-bottom: 1px solid var(--line);
+}
+.seo-tbl th {
+  background: var(--line-2);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--gray);
+  white-space: nowrap;
+}
+.seo-tbl td:first-child { font-weight: 800; color: var(--ink); }
+.seo-tbl td small { font-size: 10.5px; font-weight: 600; color: var(--gray-2); }
+.seo-faq { margin: 0; }
+.seo-faq dt {
+  margin-top: 14px;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.seo-faq dt:first-child { margin-top: 0; }
+.seo-faq dd {
+  margin: 5px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+.seo-src {
+  margin: 0 0 12px;
+  padding-left: 16px;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+.seo-src li { margin-bottom: 6px; }
+.seo-note { font-size: 12px !important; color: var(--gray-2) !important; }
+.seo-guides ul {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.8;
+  color: var(--ink-2);
+}
+.seo-more { margin: 12px 0 0 !important; font-weight: 800 !important; }
+
+/* ---------- 푸터 안내 링크 ---------- */
+.foot-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 4px;
+  margin-bottom: 10px;
+}
+.foot-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .72);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--gray);
+  text-decoration: none;
+}
+.foot-nav a:active { background: #fff; color: var(--blue-dark); }

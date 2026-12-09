@@ -50,6 +50,100 @@
     box.classList.remove('is-sheet');
   }
 
+  /* ---------------- 이벤트 계측 (앱인토스 퍼널) ----------------
+     앱인토스 콘솔은 "이벤트명" 단위로만 집계하고 파라미터 값별 분해를 지원하지 않는다.
+     그래서 중요한 퍼널 단계는 이름을 하나씩 나눠 보낸다.
+       chat_start · chat_complete · chat_skip · etf_mix_apply
+       lab_dca_run · lab_spend_run · lab_crash_run · share_click · ad_reward
+
+     · SDK 미연동 상태에서도 안전하게 동작한다.
+         1) window.__AIT_TRACKER__.track(name, params, done)  ← 콘솔 SDK 규격
+         2) window.dataLayer.push({event: name, ...})         ← GTM 방식
+         3) window.__AIT_EVENTS__ 버퍼                          ← 미연동/QA용
+     · 동시에 여러 이벤트가 들어와도 유실되지 않도록 **한 건씩 순차 전송**한다.
+       (앞 건이 끝나야 다음 건을 꺼낸다. 응답이 없으면 800ms 뒤 다음으로 넘어간다.)
+     · 파라미터는 원시값만, 화이트리스트 키만 보낸다. 금액·나이·이름 같은 개인정보는 보내지 않는다.
+     ========================================================= */
+  var TRACK = { queue: [], busy: false, sent: 0, failed: 0, timeout: 800, cap: 200 };
+  var TRACK_KEYS = {
+    path: 1, screen: 1, preset: 1, kind: 1, count: 1, years: 1,
+    mode: 1, action: 1, step: 1, result: 1, tab: 1
+  };
+
+  /* 이벤트를 실제로 넘겨줄 곳을 고른다 (매 전송 시점에 다시 본다) */
+  function trackSink() {
+    var t = window.__AIT_TRACKER__;
+    if (t && typeof t.track === 'function') {
+      return function (name, params, done) {
+        var ret = t.track(name, params, done);
+        if (ret && typeof ret.then === 'function') ret.then(function () { done(); }, function () { done(false); });
+      };
+    }
+    if (Object.prototype.toString.call(window.dataLayer) === '[object Array]') {
+      return function (name, params, done) {
+        var row = { event: name };
+        for (var k in params) { if (params.hasOwnProperty(k)) row[k] = params[k]; }
+        window.dataLayer.push(row);
+        done();
+      };
+    }
+    return function (name, params, done) {
+      if (Object.prototype.toString.call(window.__AIT_EVENTS__) !== '[object Array]') {
+        window.__AIT_EVENTS__ = [];
+      }
+      var buf = window.__AIT_EVENTS__;
+      var row = { event: name, params: params, at: new Date().toISOString() };
+      buf.push(row);
+      if (buf.length > TRACK.cap) buf.splice(0, buf.length - TRACK.cap);
+      if (window.__AIT_DEBUG__ && window.console) console.log('[track]', name, params);
+      done();
+    };
+  }
+
+  function trackEvent(name, params) {
+    if (!name || typeof name !== 'string') return;
+    var clean = {};
+    if (params) {
+      for (var k in params) {
+        if (!params.hasOwnProperty(k) || !TRACK_KEYS[k]) continue;
+        var v = params[k];
+        if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') clean[k] = v;
+      }
+    }
+    TRACK.queue.push({ name: name, params: clean, done_: false, timer: 0 });
+    trackFlush();
+  }
+
+  function trackFlush() {
+    if (TRACK.busy || !TRACK.queue.length) return;
+    var job = TRACK.queue[0];
+    TRACK.busy = true;
+    var finish = function (okFlag) {
+      if (job.done_) return;
+      job.done_ = true;
+      clearTimeout(job.timer);
+      TRACK.queue.shift();
+      if (okFlag === false) TRACK.failed++; else TRACK.sent++;
+      TRACK.busy = false;
+      /* 다음 건은 다음 tick에 — 앞 건이 끝난 뒤에만 나간다 */
+      if (TRACK.queue.length) setTimeout(trackFlush, 0);
+    };
+    job.timer = setTimeout(function () { finish(false); }, TRACK.timeout);
+    try {
+      trackSink()(job.name, job.params, finish);
+    } catch (err) {
+      finish(false);
+    }
+  }
+
+  /* QA/디버그 훅 — 콘솔에서 대기·전송 건수를 확인할 수 있다 */
+  window.__AIT_ANALYTICS__ = {
+    track: trackEvent,
+    pending: function () { return TRACK.queue.length; },
+    sent: function () { return TRACK.sent; },
+    failed: function () { return TRACK.failed; }
+  };
+
   $('#modal').addEventListener('click', function (e) {
     if (e.target.closest('[data-close]')) closeModal();
   });
@@ -89,6 +183,8 @@
     var b = e.target.closest('[data-lab]');
     if (!b) return;
     setLab(b.dataset.lab);
+    var ev = { dca: 'lab_dca_run', spend: 'lab_spend_run', crash: 'lab_crash_run' }[b.dataset.lab];
+    if (ev) trackEvent(ev, { screen: b.dataset.lab });
     window.scrollTo({ top: 0, behavior: 'auto' });
   });
 
@@ -848,6 +944,10 @@
     CUR = null;
     renderLog();
     renderDock(null);
+    trackEvent('chat_complete', {
+      path: PATH,
+      count: CONV.filter(function (m) { return m.who === 'me'; }).length
+    });
   }
 
   function answerQ(q, val) {
@@ -1629,6 +1729,7 @@
     if (pth) {
       PATH = pth.dataset.path === 'quick' ? 'quick' : 'full';
       NEED.manual = false;
+      trackEvent('chat_start', { path: PATH });
       chatAsk(flow()[0]);
       return;
     }
@@ -1676,7 +1777,7 @@
     if (me) { rewindTo(me.dataset.qid); return; }
 
     if (e.target.closest('#f-see-result')) { showResult(); return; }
-    if (e.target.closest('#f-skip')) { showResult(); return; }
+    if (e.target.closest('#f-skip')) { trackEvent('chat_skip', { path: 'skip' }); showResult(); return; }
     if (e.target.closest('#f-restart')) { showChat(true); return; }
 
     var mb = e.target.closest('#f-modes button');
@@ -1896,6 +1997,7 @@
   }
 
   function m1Reset(id) {
+    trackEvent('lab_crash_run', { screen: 'crash', preset: String(id) });
     M1.sc = SCENARIOS.filter(function (s) { return s.id === id; })[0];
     M1.idx = 0;
     M1.price = 1;
@@ -2182,6 +2284,7 @@
     M1.counts.cut = Math.max(0, M1.counts.cut - 1);
     M1.adUsed = true;
     M1.snap = null;
+    trackEvent('ad_reward', { screen: 'crash', action: 'undo_cut' });
 
     m1RenderStats();
     m1DrawChart();
@@ -2275,7 +2378,9 @@
       '<button class="btn btn-ghost" data-close="1" type="button">닫기</button>' +
       '<div class="hint">친구에게 보내면 같은 시대로 초대됩니다</div>'
     );
+    trackEvent('share_click', { screen: 'crash', action: 'open' });
     $('#share-do').addEventListener('click', function () {
+      trackEvent('share_click', { screen: 'crash', action: 'create' });
       closeModal();
       toast('공유 카드를 만들었어요 · 링크 공유는 출시 버전에서 열려요');
     });
@@ -2436,6 +2541,7 @@
     M2.item = b.dataset.item;
     m2RenderItems();
     m2Render();
+    trackEvent('lab_spend_run', { screen: 'spend', kind: M2.item, years: M2.years });
   });
 
   $('#m2-years').addEventListener('click', function (e) {
@@ -2444,6 +2550,7 @@
     M2.years = Number(b.dataset.years);
     $$('#m2-years button').forEach(function (x) { x.classList.toggle('is-active', x === b); });
     m2Render();
+    trackEvent('lab_spend_run', { screen: 'spend', kind: M2.item, years: M2.years });
   });
 
   $('#m2-result').addEventListener('click', function (e) {
@@ -2466,7 +2573,9 @@
       '<button class="btn btn-ghost" data-close="1" type="button">닫기</button>' +
       '<div class="hint">친구에게 보내면 같은 계산을 해볼 수 있어요</div>'
     );
+    trackEvent('share_click', { screen: 'spend', action: 'open' });
     $('#share-do').addEventListener('click', function () {
+      trackEvent('share_click', { screen: 'spend', action: 'create' });
       closeModal();
       toast('공유 카드를 만들었어요 · 링크 공유는 출시 버전에서 열려요');
     });
@@ -2635,6 +2744,7 @@
     M3.amount = Number(b.dataset.amount);
     $$('#m3-amount button').forEach(function (x) { x.classList.toggle('is-active', x === b); });
     m3Render();
+    trackEvent('lab_dca_run', { screen: 'dca', years: M3.years });
   });
 
   $('#m3-years').addEventListener('click', function (e) {
@@ -2643,6 +2753,7 @@
     M3.years = Number(b.dataset.years);
     m3RenderYears();
     m3Render();
+    trackEvent('lab_dca_run', { screen: 'dca', years: M3.years });
   });
 
   /* =========================================================
@@ -3098,6 +3209,7 @@
       toast(e.name + ' 담았어요');
     }
     etfRefresh();
+    trackEvent('etf_mix_apply', { screen: 'etf', kind: 'manual', count: ETF.sel.length });
   }
   function etfApplyPreset(pid, silent) {
     var p = null;
@@ -3105,7 +3217,10 @@
     if (!p) return;
     ETF.sel = p.mix.map(function (m) { return { id: m[0], w: m[1] }; });
     etfRefresh();
-    if (!silent) toast(p.emoji + ' ' + p.name + ' 조합을 담았어요');
+    if (!silent) {
+      trackEvent('etf_mix_apply', { screen: 'etf', kind: 'preset', preset: p.id, count: ETF.sel.length });
+      toast(p.emoji + ' ' + p.name + ' 조합을 담았어요');
+    }
   }
 
   function etfMoneyInput(el, key) {
@@ -3210,12 +3325,14 @@
       etfBalance();
       etfRefresh();
       toast('비중을 똑같이 나눴어요');
+      trackEvent('etf_mix_apply', { screen: 'etf', kind: 'equal', count: ETF.sel.length });
       return;
     }
     if (e.target.closest('#e-round')) {
       etfNormalize();
       etfRefresh();
       toast('합계를 100%로 맞췄어요');
+      trackEvent('etf_mix_apply', { screen: 'etf', kind: 'round', count: ETF.sel.length });
       return;
     }
     if (e.target.closest('#e-jump')) {

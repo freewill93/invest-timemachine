@@ -418,7 +418,239 @@ def set_housing(page, want):
         page.wait_for_timeout(260)
 
 
+# ---------- 정적 검사 (번들·문서·SEO) ----------
+BANNED = ["ait-ad-test-", "localhost", "127.0.0.1", "TODO_MOCK", "debug=true"]
+DEPLOY_FILES = [
+    "index.html", "app.js", "style.css", "page.css",
+    "about.html", "privacy.html",
+    "guide/index.html", "guide/four-percent-rule.html", "guide/dividend-vs-deposit.html",
+    "guide/housing-pension.html", "guide/bridge-fund-65.html", "guide/etf-pension-isa.html",
+]
+REQUIRED_FILES = DEPLOY_FILES + ["robots.txt", "sitemap.xml", "docs/APP_IN_TOSS_CHECKLIST.md"]
+GUIDES = [
+    ("guide/four-percent-rule.html", "4% 인출 룰"),
+    ("guide/dividend-vs-deposit.html", "배당금형"),
+    ("guide/housing-pension.html", "주택연금"),
+    ("guide/bridge-fund-65.html", "브리지 자금"),
+    ("guide/etf-pension-isa.html", "연금저축"),
+]
+SITE = "https://retirefit.kr"
+
+
+def read(path):
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+def plain_text(path):
+    html = read(path)
+    html = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", html, flags=re.S | re.I)
+    html = re.sub(r"<[^>]+>", " ", html)
+    html = html.replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+    return re.sub(r"\s+", " ", html).strip()
+
+
+def internal_links(path):
+    """href 중 내부(상대) 링크만 (앵커·외부·mailto 제외)"""
+    html = read(path)
+    hrefs = re.findall(r'href="([^"]+)"', html)
+    out = []
+    for h in hrefs:
+        if h.startswith(("http://", "https://", "mailto:", "#", "tel:")):
+            continue
+        out.append(h)
+    return out
+
+
+def static_checks():
+    note("\n=== A. 배포 파일·금지 문자열·정적 SEO 검사 ===")
+
+    # A1. 필수 파일 존재
+    missing = [f for f in REQUIRED_FILES if not (ROOT / f).exists()]
+    if missing:
+        fail("필수 파일 누락: " + ", ".join(missing))
+    else:
+        ok("필수 파일 %d개 존재 (index·app·style·page·guide 6·about·privacy·robots·sitemap·체크리스트)" % len(REQUIRED_FILES))
+
+    # A2. 테스트·더미 문자열 0건
+    hits = []
+    for f in DEPLOY_FILES:
+        if not (ROOT / f).exists():
+            continue
+        body = read(f)
+        for b in BANNED:
+            if b.lower() in body.lower():
+                hits.append("%s: '%s'" % (f, b))
+    if hits:
+        fail("배포 파일에 테스트·더미 문자열: " + "; ".join(hits))
+    else:
+        ok("금지 문자열 0건 (%s) — 배포 파일 %d개" % (", ".join(BANNED), len(DEPLOY_FILES)))
+
+    # A3. CNAME 미생성 (커스텀 도메인 DNS 설정 전)
+    if (ROOT / "CNAME").exists():
+        fail("CNAME 파일이 있음 — 도메인 연결 전에는 만들지 않기로 함")
+    else:
+        ok("CNAME 없음 (도메인 연결 전 상태 유지)")
+
+    # A4. index.html 정적 본문·푸터·canonical
+    idx = read("index.html")
+    need_idx = {
+        "정적 섹션": 'id="seo-title"',
+        "계산 원리": "계산 원리",
+        "4% 룰 비교": "4% 인출 룰과 배당형·예금형",
+        "FAQ": "자주 묻는 질문",
+        "통계 출처": "통계 출처와 한계",
+        "면책": "교육·재미 목적의 시뮬레이션",
+        "푸터 가이드": 'href="guide/"',
+        "푸터 소개": 'href="about.html"',
+        "푸터 방침": 'href="privacy.html"',
+        "canonical": '<link rel="canonical" href="%s/"' % SITE,
+        "OG": 'property="og:title"',
+    }
+    miss = [k for k, v in need_idx.items() if v not in idx]
+    if miss:
+        fail("index.html 정적 요소 누락: " + str(miss))
+    else:
+        ok("index.html 정적 본문 4개 카드 + 푸터 링크 3종 + canonical/OG")
+
+    seo_body = plain_text("index.html")
+    if len(seo_body) < 5200:
+        fail("index.html 본문 텍스트가 짧음 (%d자)" % len(seo_body))
+    else:
+        ok("index.html 전체 텍스트 %d자 (계산기 + 정적 본문)" % len(seo_body))
+
+    # A5. 가이드 5편 — 본문 길이·면책·시뮬레이터 링크·출처·canonical
+    for path, kw in GUIDES:
+        if not (ROOT / path).exists():
+            fail("가이드 누락: " + path)
+            continue
+        html = read(path)
+        text = plain_text(path)
+        body_len = len(text)
+        problems_g = []
+        if kw not in text:
+            problems_g.append("핵심어 '%s' 없음" % kw)
+        if body_len < 3000:
+            problems_g.append("본문 %d자(3,000자 미만)" % body_len)
+        if "투자 권유" not in text or "자문이 아닙니다" not in text:
+            problems_g.append("면책 문구 없음")
+        if 'href="../index.html"' not in html:
+            problems_g.append("시뮬레이터 링크 없음")
+        if len(re.findall(r'href="https://', html)) < 3:
+            problems_g.append("외부 출처 링크 3개 미만")
+        if ("<link rel=\"canonical\" href=\"%s/%s\"" % (SITE, path)) not in html:
+            problems_g.append("canonical 불일치")
+        if len(re.findall(r"<h1", html)) != 1:
+            problems_g.append("h1 개수 %d" % len(re.findall(r"<h1", html)))
+        if problems_g:
+            fail("%s: %s" % (path, ", ".join(problems_g)))
+        else:
+            ok("%s — 본문 %d자 · 출처 %d개 · 면책·CTA·canonical 확인" % (
+                path, body_len, len(re.findall(r'href="https://', html))))
+
+    # A6. about / privacy 필수 내용
+    about = read("about.html")
+    about_text = plain_text("about.html")
+    need_about = ["계산 모델", "통계 출처", "운영자 문의", "면책"]
+    miss_a = [k for k in need_about if k not in about_text]
+    if miss_a or "issues" not in about:
+        fail("about.html 누락: " + str(miss_a) + (" / 문의 링크 없음" if "issues" not in about else ""))
+    else:
+        ok("about.html — 서비스 목적·계산 모델·통계 출처·문의·면책")
+
+    priv = read("privacy.html")
+    priv_text = plain_text("privacy.html")
+    need_priv = ["서버에 저장하지 않습니다", "AdSense", "맞춤형 광고", "adssettings.google.com"]
+    miss_p = [k for k in need_priv if k not in priv_text and k not in priv]
+    if miss_p:
+        fail("privacy.html 누락: " + str(miss_p))
+    else:
+        ok("privacy.html — 로컬 계산·서버 미저장·AdSense 제3자 쿠키·맞춤형 광고 거부 안내")
+
+    # A7. robots.txt / sitemap.xml
+    robots = read("robots.txt")
+    if "User-agent: *" in robots and "Allow: /" in robots and ("Sitemap: %s/sitemap.xml" % SITE) in robots:
+        ok("robots.txt — 전체 허용 + sitemap(%s/sitemap.xml)" % SITE)
+    else:
+        fail("robots.txt 형식 이상")
+
+    sm = read("sitemap.xml")
+    locs = re.findall(r"<loc>([^<]+)</loc>", sm)
+    if not locs:
+        fail("sitemap.xml 에 <loc> 없음")
+    else:
+        bad = [u for u in locs if not u.startswith(SITE + "/")]
+        if bad:
+            fail("sitemap URL 이 %s 기준이 아님: %s" % (SITE, bad))
+        else:
+            ok("sitemap.xml — URL %d개 모두 %s 기준" % (len(locs), SITE))
+        # sitemap URL → 실제 파일 매핑
+        missing_sm = []
+        for u in locs:
+            rel = u[len(SITE) + 1:]
+            target = rel if rel else "index.html"
+            p = ROOT / target
+            if target.endswith("/") or target == "":
+                p = ROOT / (target + "index.html")
+            if not p.exists():
+                missing_sm.append(target)
+        if missing_sm:
+            fail("sitemap 이 가리키는 파일 없음: " + str(missing_sm))
+        else:
+            ok("sitemap URL %d개 모두 실제 파일과 연결" % len(locs))
+
+    # A8. 내부 링크 전수 검사 (상대 경로 기준)
+    broken = []
+    link_count = 0
+    for f in DEPLOY_FILES:
+        if not (ROOT / f).exists():
+            continue
+        base = (ROOT / f).parent
+        for h in internal_links(f):
+            link_count += 1
+            target = h.split("#")[0].split("?")[0]
+            if not target:
+                continue
+            p = (base / target).resolve()
+            if target.endswith("/"):
+                p = p / "index.html"
+            if not p.exists():
+                broken.append("%s → %s" % (f, h))
+    if broken:
+        fail("깨진 내부 링크 %d건: %s" % (len(broken), broken[:6]))
+    else:
+        ok("내부 링크 %d개 모두 상대 경로로 연결(깨짐 0)" % link_count)
+
+    # A9. app.js 계측 — 순차 큐·이벤트명·개인정보 파라미터 금지
+    js = read("app.js")
+    events = ["chat_start", "chat_complete", "etf_mix_apply", "lab_dca_run",
+              "lab_spend_run", "lab_crash_run", "share_click"]
+    miss_ev = [e for e in events if ("trackEvent('%s'" % e) not in js]
+    queue_ok = ("TRACK.queue" in js and "TRACK.busy" in js and "function trackFlush" in js)
+    sink_ok = ("__AIT_TRACKER__" in js and "dataLayer" in js and "__AIT_EVENTS__" in js)
+    pii_ok = not re.search(r"TRACK_KEYS[^{]*\{[^}]*\b(living|asset|monthly|pension|severance|age|houseprice)\b", js)
+    if miss_ev:
+        fail("trackEvent 호출 누락: " + str(miss_ev))
+    elif not queue_ok:
+        fail("순차 전송 큐 구현 흔적 없음")
+    elif not sink_ok:
+        fail("트래커 폴백(__AIT_TRACKER__/dataLayer/__AIT_EVENTS__) 누락")
+    elif not pii_ok:
+        fail("trackEvent 파라미터 화이트리스트에 개인정보 키가 포함됨")
+    else:
+        ok("app.js 계측 — 이벤트 7종 호출 + 순차 큐 + 폴백 3단 + 개인정보 키 미포함")
+
+    # A10. 실기기 체크리스트 필수 항목
+    chk = (ROOT / "docs/APP_IN_TOSS_CHECKLIST.md").read_text(encoding="utf-8")
+    need_chk = ["Safe Area", "리워드 광고", "intoss://", "500명", "알림"]
+    miss_c = [k for k in need_chk if k not in chk]
+    if miss_c:
+        fail("체크리스트 누락 항목: " + str(miss_c))
+    else:
+        ok("docs/APP_IN_TOSS_CHECKLIST.md — Safe Area·리워드 보상·딥링크·500명·알림 포함")
+
+
 def main():
+    static_checks()
     httpd = serve()
     console_errors = []
     page_errors = []
@@ -1810,6 +2042,209 @@ def main():
         else:
             fail("분기 ② 쉬운 해설 비어 있음")
         shot(page, "30-result-capped.png", el=".free-hero")
+
+        note("\n=== 20. 가이드·소개·방침 실렌더링 · 링크 이동 ===")
+        sp = ctx.new_page()
+        sp.on("console", lambda m: console_errors.append("static " + m.type + ": " + m.text) if m.type == "error" else None)
+        sp.on("pageerror", lambda e: page_errors.append("static: " + str(e)))
+
+        static_pages = [
+            ("guide/index.html", "은퇴 가이드", 0),
+            ("guide/four-percent-rule.html", "4% 인출 룰", 4),
+            ("guide/dividend-vs-deposit.html", "배당금형", 2),
+            ("guide/housing-pension.html", "주택연금", 4),
+            ("guide/bridge-fund-65.html", "브리지 자금", 4),
+            ("guide/etf-pension-isa.html", "연금저축", 3),
+            ("about.html", "서비스 소개", 1),
+            ("privacy.html", "개인정보처리방침", 1),
+        ]
+        for path, kw, min_tables in static_pages:
+            resp = sp.goto("http://127.0.0.1:%d/%s" % (PORT, path), wait_until="load")
+            sp.wait_for_timeout(200)
+            if resp is None or resp.status != 200:
+                fail(path + ": HTTP " + str(resp.status if resp else "no response"))
+                continue
+            title = sp.title()
+            body = sp.inner_text("body")
+            h1s = sp.eval_on_selector_all("h1", "els => els.length")
+            canon = sp.eval_on_selector("link[rel=canonical]", "el => el ? el.getAttribute('href') : ''")
+            desc = sp.eval_on_selector("meta[name=description]", "el => el ? el.getAttribute('content') : ''")
+            tables = sp.eval_on_selector_all("table", "els => els.length")
+            bg = sp.eval_on_selector("body", "el => getComputedStyle(el).backgroundColor")
+            bad = []
+            if kw not in body:
+                bad.append("핵심 문구 누락")
+            if h1s != 1:
+                bad.append("h1 %d개" % h1s)
+            if canon not in (SITE + "/" + path, SITE + "/" + path[:-len("index.html")]):
+                bad.append("canonical %s" % canon)
+            if not desc or len(desc) < 50:
+                bad.append("description 짧음")
+            if len(body) < 1200:
+                bad.append("본문 %d자" % len(body))
+            if tables < min_tables:
+                bad.append("표 %d개(기준 %d)" % (tables, min_tables))
+            if not title:
+                bad.append("title 없음")
+            if bad:
+                fail(path + ": " + ", ".join(bad))
+            else:
+                ok("%s — 200 · h1 1 · canonical · 표 %d · 본문 %d자" % (path, tables, len(body)))
+            overflow(sp, path + " 레이아웃")
+
+        # 터치 타깃 (상단·하단 이동 링크 44px)
+        small = sp.evaluate("""() => {
+            const bad = [];
+            document.querySelectorAll('.doc-top a, .doc-foot nav a, .doc-cta, .guide-list a').forEach(el => {
+                const r = el.getBoundingClientRect();
+                if (r.height > 0 && r.height < 43.5) bad.push((el.className || el.tagName) + '=' + Math.round(r.height));
+            });
+            return bad.slice(0, 6);
+        }""")
+        if small:
+            fail("문서형 페이지 터치 타깃 44px 미만: " + str(small))
+        else:
+            ok("문서형 페이지 이동 링크·CTA 터치 타깃 44px 이상")
+
+        note("\n--- index.html 정적 안내 섹션 · 푸터 링크 이동 ---")
+        sp.goto("http://127.0.0.1:%d/index.html" % PORT, wait_until="load")
+        sp.wait_for_timeout(350)
+        if sp.locator("#seo-title").first.is_visible():
+            ok("index.html 정적 안내 섹션 화면에 노출 (#seo-title)")
+        else:
+            fail("index.html 정적 안내 섹션 미노출")
+        seo_txt = sp.inner_text(".seo")
+        need_seo = ["계산 원리", "4% 인출 룰과 배당형·예금형", "자주 묻는 질문", "통계 출처와 한계", "더 깊이 읽기"]
+        miss_seo = [t for t in need_seo if t not in seo_txt]
+        if miss_seo:
+            fail("정적 섹션 문구 누락: " + str(miss_seo))
+        else:
+            ok("정적 섹션 4개 카드 + 가이드 링크 렌더 (본문 %d자)" % len(seo_txt))
+
+        nav = sp.eval_on_selector_all(".foot-nav a", "els => els.map(e => ({t: e.innerText.trim(), h: e.getAttribute('href')}))")
+        shot(sp, "38-index-static-guide.png", full=True)
+        if [n["h"] for n in nav] == ["guide/", "about.html", "privacy.html"]:
+            ok("푸터 안내 링크 3종 = " + " / ".join(n["t"] for n in nav))
+        else:
+            fail("푸터 안내 링크 이상: " + json.dumps(nav, ensure_ascii=False))
+
+        sp.click(".foot-nav a[href='guide/']")
+        sp.wait_for_timeout(450)
+        if sp.url.endswith("/guide/") or sp.url.endswith("/guide/index.html"):
+            ok("푸터 → 은퇴 가이드 이동 = " + sp.url.split(str(PORT))[-1])
+        else:
+            fail("가이드 이동 실패: " + sp.url)
+        sp.click(".guide-list a")
+        sp.wait_for_timeout(450)
+        if "four-percent-rule" in sp.url:
+            ok("가이드 목록 → 첫 글 이동 = " + sp.url.split(str(PORT))[-1])
+            sp.wait_for_timeout(250)
+            shot(sp, "39-guide-four-percent.png", full=True)
+        else:
+            fail("가이드 글 이동 실패: " + sp.url)
+        sp.click(".doc-top a[href='../index.html']")
+        sp.wait_for_timeout(450)
+        if sp.url.rstrip("/").endswith("index.html"):
+            ok("가이드 → 계산기 복귀 (상대 경로 ../index.html)")
+        else:
+            fail("계산기 복귀 실패: " + sp.url)
+        sp.close()
+
+        note("\n=== 21. 이벤트 계측 — 순차 큐·유실 없음·개인정보 미전송 ===")
+        tp = ctx.new_page()
+        tp.on("pageerror", lambda e: page_errors.append("track: " + str(e)))
+        tp.add_init_script("""
+            window.__AIT_CALLS__ = [];
+            window.__AIT_MAXCONC__ = 0;
+            window.__AIT_LIVE__ = 0;
+            window.__AIT_TRACKER__ = { track: function (name, params, done) {
+                window.__AIT_LIVE__ += 1;
+                if (window.__AIT_LIVE__ > window.__AIT_MAXCONC__) window.__AIT_MAXCONC__ = window.__AIT_LIVE__;
+                var delay = 20 + Math.floor(Math.random() * 45);
+                setTimeout(function () {
+                    window.__AIT_CALLS__.push({ name: name, params: params });
+                    window.__AIT_LIVE__ -= 1;
+                    done();
+                }, delay);
+            }};
+        """)
+        tp.goto("http://127.0.0.1:%d/index.html" % PORT, wait_until="load")
+        tp.wait_for_timeout(350)
+
+        # (1) 동시에 12건을 밀어 넣고 순서·동시성·유실 확인
+        tp.evaluate("""() => {
+            const names = ['chat_start','chat_complete','etf_mix_apply','lab_dca_run','lab_spend_run',
+                           'lab_crash_run','share_click','chat_start','chat_complete','etf_mix_apply',
+                           'share_click','ad_reward'];
+            names.forEach((n, i) => window.__AIT_ANALYTICS__.track(n, { screen: 'burst', step: i }));
+        }""")
+        tp.wait_for_timeout(1600)
+        burst = tp.evaluate("() => ({calls: window.__AIT_CALLS__.map(c => c.name), max: window.__AIT_MAXCONC__,\n            pending: window.__AIT_ANALYTICS__.pending(), sent: window.__AIT_ANALYTICS__.sent(), failed: window.__AIT_ANALYTICS__.failed()})")
+        want = ['chat_start', 'chat_complete', 'etf_mix_apply', 'lab_dca_run', 'lab_spend_run',
+                'lab_crash_run', 'share_click', 'chat_start', 'chat_complete', 'etf_mix_apply',
+                'share_click', 'ad_reward']
+        if burst["calls"] != want:
+            fail("연속 12건 순서/유실 이상: " + json.dumps(burst, ensure_ascii=False))
+        elif burst["max"] != 1:
+            fail("동시 전송 발생 (최대 동시 %d건) — 순차 큐 실패" % burst["max"])
+        elif burst["pending"] != 0 or burst["failed"] != 0:
+            fail("큐 잔여/실패: " + json.dumps(burst, ensure_ascii=False))
+        else:
+            ok("연속 12건 전부 FIFO 순서로 전송 · 최대 동시 1건 · 잔여 0 · 실패 0")
+
+        # (2) 개인정보 키는 버려지고 허용 키만 남는지
+        tp.evaluate("() => { window.__AIT_ANALYTICS__.track('etf_mix_apply', { screen: 'etf', living: 350, asset: 5000, age: 40, name: 'x' }); }")
+        tp.wait_for_timeout(400)
+        last = tp.evaluate("() => { const c = window.__AIT_CALLS__[window.__AIT_CALLS__.length - 1]; return c ? c : null; }")
+        if not last or last["params"] != {"screen": "etf"}:
+            fail("파라미터 화이트리스트 실패: " + json.dumps(last, ensure_ascii=False))
+        else:
+            ok("파라미터 필터 — 금액·나이·이름 제거, screen만 전달")
+
+        # (3) 실제 UI 조작이 이벤트를 만드는지
+        tp.evaluate("() => { window.__AIT_CALLS__.length = 0; }")
+        tp.click('[data-path="quick"]')
+        tp.wait_for_timeout(260)
+        chat_q(tp, 40)
+        chat_q(tp, 350)
+        chat_q(tp, 5000)
+        tp.wait_for_timeout(420)
+        calls = tp.evaluate("() => window.__AIT_CALLS__.map(c => ({n: c.name, p: c.params}))")
+        names = [c["n"] for c in calls]
+        if "chat_start" in names and "chat_complete" in names:
+            cs = [c for c in calls if c["n"] == "chat_start"][0]["p"]
+            cc = [c for c in calls if c["n"] == "chat_complete"][0]["p"]
+            if cs.get("path") != "quick":
+                fail("chat_start path 파라미터 이상: " + json.dumps(cs, ensure_ascii=False))
+            elif cc.get("count") != 3:
+                fail("chat_complete count 이상: " + json.dumps(cc, ensure_ascii=False))
+            else:
+                ok("빠른 길 UI → chat_start(path=quick) → chat_complete(count=3)")
+        else:
+            fail("UI 조작 후 chat 이벤트 누락: " + json.dumps(names, ensure_ascii=False))
+
+        tp.evaluate("() => { window.__AIT_CALLS__.length = 0; }")
+        tp.click('.seg-item[data-tab="etf"]')
+        tp.wait_for_timeout(300)
+        tp.click('[data-preset="cash"]')
+        tp.wait_for_timeout(300)
+        tp.click('.seg-item[data-tab="lab"]')
+        tp.wait_for_timeout(250)
+        tp.click('#lab-switch [data-lab="crash"]')
+        tp.wait_for_timeout(250)
+        tp.click('#m1-scenarios [data-scenario]')
+        tp.wait_for_timeout(350)
+        tp.evaluate("() => { document.querySelector('#m1-choices .choice').click(); }")
+        tp.wait_for_timeout(300)
+        calls2 = tp.evaluate("() => window.__AIT_CALLS__.map(c => c.name)")
+        want2 = ["etf_mix_apply", "lab_crash_run"]
+        miss2 = [w for w in want2 if w not in calls2]
+        if miss2:
+            fail("ETF·실험실 이벤트 누락: %s (기록 %s)" % (miss2, calls2))
+        else:
+            ok("ETF 프리셋 → etf_mix_apply · 실험실 전환/시작 → lab_crash_run 기록")
+
+        tp.close()
 
         note("\n=== 19. 콘솔/페이지 에러 ===")
         if page_errors:

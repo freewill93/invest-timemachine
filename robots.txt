@@ -1,0 +1,15 @@
+# 은퇴할께요 · robots.txt
+# 커스텀 도메인 기준: https://retirefit.kr
+# (GitHub Pages 미리보기 주소 https://freewill93.github.io/invest-timemachine/ 에서도 동일하게 동작합니다)
+
+User-agent: *
+Allow: /
+
+# Google AdSense 광고 크롤러 (광고 심사·게재용)
+User-agent: Mediapartners-Google
+Allow: /
+
+User-agent: AdsBot-Google
+Allow: /
+
+Sitemap: https://retirefit.kr/sitemap.xml

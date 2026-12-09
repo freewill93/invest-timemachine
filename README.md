@@ -1,7 +1,7 @@
 # 🌴 은퇴할께요 (Retire, Please)
 
 **파이어(경제적 자유)까지 남은 거리를 설계**하고, 그 돈을 **배당·성장 ETF 20종으로 어떻게 모을지 조합**해 매달 배당이 얼마씩 쌓이는지 예측하는 **재미용 시뮬레이션** 모바일 웹 앱입니다.
-앱인토스(Apps in Toss) 미니앱 출시 콘셉트(BETA)로 제작했습니다.
+앱인토스(Apps in Toss) 미니앱 출시 콘셉트(BETA)로 제작했고, 퍼블릭 웹(**https://retirefit.kr**)에서도 같은 화면을 서비스합니다.
 
 > 모든 콘텐츠는 가정과 과거 데이터를 단순화한 엔터테인먼트이며, **종목 추천·매매 신호·투자 자문이 아닙니다.**
 
@@ -112,13 +112,48 @@
 빌드 없이 `index.html`을 열면 됩니다. (모바일 390×844 기준 최적화)
 
 ```
-index.html   화면 구조 (상단 3탭 · 탭1 챗봇/결과·ETF CTA · 탭2 ETF 조합 · 탭3 실험실 3종)
-style.css    토스 감성 스타일 (말풍선 · 카드 · 큰 글자 · 숫자 입력 · 비중 조절 · 터치 타깃 44px)
-app.js       시나리오 데이터 · 챗봇 흐름 · 은퇴 설계 계산 · ETF 카탈로그/조합/시뮬레이션 · 차트(SVG)
+index.html      화면 구조 (상단 3탭 · 탭1 챗봇/결과·ETF CTA · 탭2 ETF 조합 · 탭3 실험실 3종
+                + 하단 정적 안내 4개 카드(계산 원리·전략 비교·FAQ·출처) + 푸터 3링크)
+style.css       토스 감성 스타일 (말풍선 · 카드 · 큰 글자 · 숫자 입력 · 비중 조절 · 터치 타깃 44px
+                + 정적 안내·푸터 링크 스타일)
+page.css        문서형 페이지(가이드·소개·방침) 공통 레이아웃 — style.css 토큰 재사용
+app.js          시나리오 데이터 · 챗봇 흐름 · 은퇴 설계 계산 · ETF 카탈로그/조합/시뮬레이션 · 차트(SVG)
+                · 앱인토스 퍼널 계측(trackEvent 순차 큐)
+guide/          은퇴 가이드 (index + 5편 해설: 4% 룰 · 3전략 · 주택연금 · 브리지 자금 · 연금계좌)
+about.html      서비스 소개 · 계산 모델 · 통계 출처 · 운영자 문의
+privacy.html    개인정보처리방침 (로컬 계산·서버 미저장, AdSense 쿠키·맞춤형 광고 거부 안내)
+robots.txt      전체 허용 + Mediapartners-Google + sitemap
+sitemap.xml     https://retirefit.kr 기준 9개 URL
 docs/DESIGN.md  기획서 (정보 구조 · 탭별 상세 · 검증 계획/결과)
-tools/verify.py 실브라우저 검증 (3탭 전 경로 · ETF 20종·조합·시뮬레이션 독립 재계산 대조)
+docs/APP_IN_TOSS_CHECKLIST.md  실기기 QR 체크리스트(Safe Area · 리워드 광고 · 딥링크 · 퍼널 · 알림)
+tools/verify.py 실브라우저 + 정적 검증 (금지 문자열 · SEO · 내부 링크 · 계측 큐)
 tools/make_sheet.py  구글 시트(GOOGLEFINANCE) 생성·갱신 스크립트
 ```
+
+## 정적 콘텐츠 · 검색(SEO) · 광고 심사 대비
+
+계산기만 있는 페이지는 검색 유입도, 금융(YMYL) 애드센스 심사도 통과하기 어렵습니다. 그래서 **계산기 UI 아래에 크롤러가 읽는 정적 본문**을 두고, 별도 문서 페이지를 만들었습니다.
+
+- **index.html 하단 정적 안내** — 계산 원리(3가지 인출 공식·역산), 4% 인출 룰과 배당·예금형 차이, FAQ 6문항, 통계 출처·면책, 가이드 5편 링크. 앱 UI 흐름을 해치지 않게 카드형으로 배치했습니다.
+- **guide/ 5편** — 4% 룰, 배당·예금·인출 전략 비교, 주택연금, 브리지 자금, 연금저축·ISA. 편당 본문 3,000자 이상, 표 2~4개, 공식 출처 링크, 계산기로 돌아가는 CTA 포함.
+- **about / privacy** — 계산 모델·가정·출처, 로컬 계산·서버 미저장, AdSense 제3자 쿠키와 맞춤형 광고 거부(adssettings.google.com) 안내, 앱인토스 이벤트에 금액을 보내지 않는다는 고지.
+- **canonical · OG · sitemap · robots** — 모두 `https://retirefit.kr` 기준. 내부 이동 링크는 **상대 경로**라 GitHub Pages(`freewill93.github.io/invest-timemachine/`)와 커스텀 도메인 양쪽에서 동작합니다. (도메인 DNS 연결 전이라 `CNAME`은 넣지 않았습니다.)
+
+## 앱인토스 출시 대비 — 퍼널 계측
+
+앱인토스 콘솔은 이벤트명 단위로만 집계합니다. 그래서 중요 단계를 **이벤트명으로 분리**하고, 동시 호출 유실을 막는 **순차 전송 큐**로 보냅니다(`trackEvent`).
+
+| 이벤트 | 시점 |
+|---|---|
+| `chat_start` · `chat_complete` · `chat_skip` | 설계 시작(전체/빠른 길) · 마지막 응답 완료 · 질문 건너뛰기 |
+| `etf_mix_apply` | 빠른 조합 · ETF 담기/빼기 · 균등 배분/100% 맞추기 |
+| `lab_dca_run` · `lab_spend_run` · `lab_crash_run` | 실험실 3종 실행(진입·조건 변경·시나리오 시작) |
+| `share_click` · `ad_reward` | 공유 카드 열기/만들기 · 리워드 광고 보상 수령 |
+
+- 전송 경로: `window.__AIT_TRACKER__.track()` → `window.dataLayer` → `window.__AIT_EVENTS__` 버퍼(미연동/QA).
+- 파라미터는 **원시값 + 화이트리스트 키**(`path·screen·preset·kind·count·years·mode·action·step·result·tab`)만. 금액·나이·연금액은 보내지 않습니다.
+- 디버그 훅: `window.__AIT_ANALYTICS__` (`track` / `pending()` / `sent()` / `failed()`), 미연동 시 `window.__AIT_EVENTS__`.
+- 실기기 점검은 `docs/APP_IN_TOSS_CHECKLIST.md` (Safe Area·리워드 보상·`intoss://` 딥링크·12/26 자연 유입 500명·알림).
 
 ## 참고
 
@@ -131,11 +166,21 @@ tools/make_sheet.py  구글 시트(GOOGLEFINANCE) 생성·갱신 스크립트
 ## 검증
 
 ```
-python3 tools/verify.py     # Chromium 헤드리스, 390×844, 3탭 전 경로 클릭 검증
+python3 tools/verify.py     # 정적 검사 + Chromium 헤드리스 390×844 전 경로 클릭 검증
 ```
 
-결과(2026-12-09, **은퇴할께요 · 3탭 · ETF 조합 개편 후 재검증**): **210개 체크 ALL PASS**,
+결과(2026-12-10, **앱인토스·애드센스 기반 보강 후**): **255개 체크 ALL PASS**,
 콘솔/페이지 에러 0건, 가로 오버플로 0건, 주요 버튼 44px 이상.
+
+- 이전 210개 회귀(3탭·챗봇·ETF·실험실) 그대로 유지
+- **정적 검사**: 배포 파일 12개 존재, `ait-ad-test-`·`localhost`·`127.0.0.1`·`TODO_MOCK`·`debug=true` **0건**, `CNAME` 없음, index 정적 카드 4개+푸터 3링크, 가이드 5편 본문 3,000자↑·출처 3개↑·면책·canonical·h1 1개, about/privacy 필수 고지, robots/sitemap URL 9개가 `retirefit.kr` 기준이며 실제 파일과 연결, **내부 링크 60여 개 전수 검사(깨짐 0)**
+- **문서 페이지 실렌더링**: guide 6개·about·privacy = 200·h1 1·canonical 일치·표 개수·본문 길이·오버플로·터치 타깃 44px
+- **푸터 → 가이드 → 글 → 계산기** 이동(상대 경로) 실제 클릭 확인
+- **계측**: 연속 12건이 FIFO 순서로 전송(최대 동시 1건·잔여 0·실패 0), 개인정보 키 제거, 빠른 길 3문항 → `chat_start(path=quick)`/`chat_complete(count=3)`, ETF 프리셋·실험실 → `etf_mix_apply`/`lab_crash_run`
+
+로그는 `docs/verification-2026-12-10.log`, 신규 화면은 `screenshots/38-index-static-guide.png`(정적 안내 포함 전체), `39-guide-four-percent.png`(가이드 1편).
+
+> 웹 배포: **https://retirefit.kr** (커스텀 도메인) · 미리보기 <https://freewill93.github.io/invest-timemachine/>
 
 - 3탭 구조·브랜드·첫 화면, 챗봇 전 흐름·역산 추천값·운용 방식 3종·주택연금 보간·퇴직금·상위 %·What-If (기존 회귀)
 - **탭1 → ETF 조건 연동**(모아 둔 돈·매달 넣는 돈·은퇴까지 38년·목표 금액, 문장·통계 독립 재계산 일치)
