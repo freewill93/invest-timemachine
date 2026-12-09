@@ -3025,7 +3025,7 @@
         '<div class="ms-yr">' + m + '년</div>' +
         '<div class="ms-body"><div class="ms-val">' + wonK(row.value) + '</div>' +
         '<div class="ms-sub">' + sub + '</div></div>' +
-        '<div class="ms-div"><b>' + won(row.div) + '</b><span>매달 배당</span></div>' +
+        '<div class="ms-div"><b>' + won(row.div) + '</b><span>매달 배당(세전)</span></div>' +
       '</div>';
     }).join('');
     var yearsLabel = ETF.yearsMode === 'retire' ? yrsTxt + ' (은퇴까지)' : yrsTxt;
@@ -3091,11 +3091,11 @@
     if (idx >= 0) {
       ETF.sel.splice(idx, 1);
       etfNormalize();
-      toast(e.name + '을(를) 뺐어요');
+      toast(e.name + ' 뺐어요');
     } else {
       ETF.sel.push({ id: id, w: ETF.sel.length ? 20 : 100 });
       etfNormalize();
-      toast(e.name + '을(를) 담았어요');
+      toast(e.name + ' 담았어요');
     }
     etfRefresh();
   }
