@@ -40,10 +40,10 @@
             <span class="chat-ava" aria-hidden="true">🧙</span>
             <div class="chat-who-txt">
               <b>은퇴 설계 도우미</b>
-              <span id="f-chat-progress">1 / 13</span>
+              <span id="f-chat-progress">시작</span>
             </div>
           </div>
-          <button class="chat-skip" id="f-skip" type="button">결과 바로 보기</button>
+          <button class="chat-skip" id="f-skip" type="button">질문 없이 결과 보기</button>
         </div>
         <div class="chat-log" id="f-log" role="log" aria-live="polite" aria-label="은퇴 설계 대화"></div>
         <div class="chat-dock" id="f-dock"></div>
@@ -52,13 +52,13 @@
       <!-- ────────── 결과 대시보드 ────────── -->
       <div id="f-result" hidden>
         <div class="res-head">
-          <button class="link-back" id="f-restart" type="button">← 대화 다시 하기</button>
+          <button class="link-back" id="f-restart" type="button">← 처음부터 다시</button>
           <span class="res-mode" id="f-res-mode">4% 인출 룰</span>
         </div>
 
         <div class="card free-hero">
           <div class="fh-top">
-            <span class="fh-lbl">필요 목표 자산</span>
+            <span class="fh-lbl">은퇴할 때 필요한 돈</span>
             <button class="help" type="button" data-help="target" aria-label="목표 자산 계산 방법 보기">?</button>
             <span class="fh-rule" id="f-rule">4% 룰</span>
           </div>
@@ -68,7 +68,7 @@
           <div class="fh-badge" id="f-pension-badge"></div>
 
           <div class="cover-wrap">
-            <div class="cover-cap">은퇴 후 생활비를 누가 채우나</div>
+            <div class="cover-cap">은퇴 후 한 달 생활비는 누가 채우나</div>
             <div class="cover-bar" id="f-cover-bar"></div>
             <div class="cover-legend" id="f-cover-legend"></div>
           </div>
@@ -79,27 +79,36 @@
             <span id="f-remain-lbl">7억원 남음</span>
           </div>
           <div class="fh-sep"></div>
-          <div class="fh-period-lbl">예상 달성 기간</div>
+          <div class="fh-period-lbl">목표까지 걸리는 시간</div>
           <div class="fh-period" id="f-period">약 25년 후</div>
           <div class="fh-retire" id="f-retire"></div>
           <div class="fh-period-sub" id="f-period-sub"></div>
           <div class="fh-bridge" id="f-bridge" hidden></div>
         </div>
 
-        <!-- 빠른 조건 조정 -->
+        <!-- 쉬운 해설 -->
+        <div class="card easy-card">
+          <div class="easy-head">
+            <span class="easy-ico" aria-hidden="true">🌱</span>
+            <b>쉽게 말하면</b>
+          </div>
+          <p class="easy-body" id="f-easy"></p>
+        </div>
+
+        <!-- 조건 바꿔 보기 -->
         <div class="card quick-card" id="f-quick">
           <div class="quick-head">
-            <span class="quick-title">빠른 조건 조정</span>
+            <span class="quick-title">조건 바꿔 보기</span>
             <button class="help" type="button" data-help="quick" aria-label="빠른 조건 조정 안내">?</button>
             <button class="quick-fold" id="f-quick-fold" type="button" aria-expanded="true">접기</button>
           </div>
           <div class="quick-body" id="f-quick-body">
             <div class="q-lever">
-              <span class="lever-label">노후 운용 방식</span>
-              <div class="mode-chips" id="f-modes" role="radiogroup" aria-label="노후 운용 방식">
-                <button type="button" data-mode="div" role="radio" aria-checked="false"><b>배당금형</b><em>원금 유지</em></button>
-                <button type="button" data-mode="rule4" role="radio" aria-checked="true"><b>4% 인출</b><em>혼합형</em></button>
-                <button type="button" data-mode="dep" role="radio" aria-checked="false"><b>예금형</b><em>30년 소진</em></button>
+              <span class="lever-label">생활비 꺼내 쓰는 방법</span>
+              <div class="mode-chips" id="f-modes" role="radiogroup" aria-label="생활비 꺼내 쓰는 방법">
+                <button type="button" data-mode="div" role="radio" aria-checked="false"><b>배당 받아 쓰기</b><em>원금은 그대로</em></button>
+                <button type="button" data-mode="rule4" role="radio" aria-checked="true"><b>4%씩 꺼내 쓰기</b><em>가장 흔해요</em></button>
+                <button type="button" data-mode="dep" role="radio" aria-checked="false"><b>30년에 나눠 쓰기</b><em>필요한 돈 최소</em></button>
               </div>
               <div class="q-rate" id="f-mode-rate-row" hidden>
                 <span class="q-rate-lbl" id="f-mode-rate-lbl">배당률</span>
@@ -114,7 +123,7 @@
 
             <div class="q-grid">
               <div class="q-lever">
-                <span class="lever-label">월 생활비</span>
+                <span class="lever-label">한 달 생활비</span>
                 <div class="numfield">
                   <input class="num" id="f-living" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" value="400" aria-label="은퇴 후 월 생활비, 만원 단위" />
                   <span class="num-unit">만원</span>
@@ -122,7 +131,7 @@
                 <p class="lever-msg" id="f-living-msg" hidden></p>
               </div>
               <div class="q-lever">
-                <span class="lever-label">현재 자산</span>
+                <span class="lever-label">지금 모아 둔 돈</span>
                 <div class="numfield">
                   <input class="num" id="f-asset" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" value="5,000" aria-label="현재 투자 자산, 만원 단위" />
                   <span class="num-unit">만원</span>
@@ -130,7 +139,7 @@
                 <p class="lever-msg" id="f-asset-msg" hidden></p>
               </div>
               <div class="q-lever">
-                <span class="lever-label">매달 투자금</span>
+                <span class="lever-label">매달 넣는 돈</span>
                 <div class="numfield">
                   <input class="num" id="f-monthly" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" value="100" aria-label="매달 추가 투자금, 만원 단위" />
                   <span class="num-unit">만원</span>
@@ -138,7 +147,7 @@
                 <p class="lever-msg" id="f-monthly-msg" hidden></p>
               </div>
               <div class="q-lever">
-                <span class="lever-label">국민·개인연금</span>
+                <span class="lever-label">한 달 연금</span>
                 <div class="numfield">
                   <input class="num" id="f-pension" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" value="150" aria-label="국민·개인연금 월 예상 수령액, 만원 단위" />
                   <span class="num-unit">만원</span>
@@ -146,7 +155,7 @@
                 <p class="lever-msg" id="f-pension-msg" hidden></p>
               </div>
               <div class="q-lever">
-                <span class="lever-label">예상 퇴직금</span>
+                <span class="lever-label">퇴직금</span>
                 <div class="numfield">
                   <input class="num" id="f-severance" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" value="0" aria-label="예상 퇴직금, 만원 단위" />
                   <span class="num-unit">만원</span>
@@ -154,7 +163,7 @@
                 <p class="lever-msg" id="f-severance-msg" hidden></p>
               </div>
               <div class="q-lever">
-                <span class="lever-label">현재 나이</span>
+                <span class="lever-label">나이</span>
                 <div class="numfield">
                   <input class="num" id="f-age" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" value="40" aria-label="현재 나이, 세" />
                   <span class="num-unit">세</span>
@@ -164,10 +173,10 @@
             </div>
 
             <div class="q-lever">
-              <span class="lever-label">퇴직금 수령 방식</span>
-              <div class="seg-inline" id="f-sevmode" role="group" aria-label="퇴직금 수령 방식">
-                <button type="button" data-sevmode="lump" class="is-active">은퇴 시 일시금</button>
-                <button type="button" data-sevmode="monthly">월 연금(20년)</button>
+              <span class="lever-label">퇴직금 받는 방법</span>
+              <div class="seg-inline" id="f-sevmode" role="group" aria-label="퇴직금 받는 방법">
+                <button type="button" data-sevmode="lump" class="is-active">은퇴할 때 한꺼번에</button>
+                <button type="button" data-sevmode="monthly">매달 나눠서 (20년)</button>
               </div>
               <p class="lever-msg" id="f-sevmode-msg" hidden></p>
             </div>
@@ -182,7 +191,7 @@
               <div class="housing-body" id="f-housing-body" hidden>
                 <div class="q-grid">
                   <div class="q-lever">
-                    <span class="lever-label">집 시세</span>
+                    <span class="lever-label">집값</span>
                     <div class="numfield">
                       <input class="num" id="f-houseprice" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" value="70,000" aria-label="집 시세, 만원 단위" />
                       <span class="num-unit">만원</span>
@@ -190,7 +199,7 @@
                     <p class="lever-msg" id="f-houseprice-msg" hidden></p>
                   </div>
                   <div class="q-lever">
-                    <span class="lever-label">가입 나이</span>
+                    <span class="lever-label">시작 나이</span>
                     <div class="numfield">
                       <input class="num" id="f-houseage" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" value="60" aria-label="주택연금 가입 시작 나이, 세" />
                       <span class="num-unit">세</span>
@@ -206,7 +215,7 @@
 
         <div class="card chart-card">
           <div class="chart-head">
-            <span class="chart-name">자산 성장 vs 목표</span>
+            <span class="chart-name">돈이 늘어나는 모습</span>
             <span class="chart-turn" id="f-chart-span">0 ~ 40년</span>
           </div>
           <svg id="f-chart" viewBox="0 0 320 158" preserveAspectRatio="none" role="img" aria-label="연도별 자산 성장과 목표 자산"></svg>
@@ -215,7 +224,7 @@
 
         <div class="card rank-card">
           <div class="rank-head">
-            <span class="rank-title">내 노후는 상위 몇 %?</span>
+            <span class="rank-title">내 재산은 상위 몇 %?</span>
             <button class="help" type="button" data-help="rank" aria-label="상위 % 비교 기준 보기">?</button>
           </div>
           <div class="rank-ctx" id="f-rank-ctx"></div>
@@ -223,18 +232,18 @@
           <div class="rank-src" id="f-rank-src"></div>
         </div>
 
-        <h3 class="sub-title">달성 앞당기기</h3>
+        <h3 class="sub-title">더 빨리 모으려면</h3>
         <div class="whatif" id="f-whatif"></div>
 
-        <button class="btn btn-primary btn-goto" id="f-goto-dca" type="button">이 월 투자금으로 과거 10년 돌려보기 →</button>
-        <div class="disclaimer">연금·퇴직금은 <b>입력한 가정값</b>이고, 주택연금 월지급금은 HF 2026.3.1 고시 예시표(부부 중 연소자·종신·정액형)를 보간한 값입니다. 투자 권유가 아닌 <b>재미용 시뮬레이션</b>이에요.</div>
+        <button class="btn btn-primary btn-goto" id="f-goto-dca" type="button">매달 넣는 돈으로 지난 10년 돌려보기 →</button>
+        <div class="disclaimer">연금·퇴직금은 <b>직접 넣은 가정값</b>이에요. 주택연금 월지급금은 HF가 2026.3.1에 낸 공식 예시표(부부 중 연소자·종신·정액형) 값 사이를 계산해 쓴 숫자예요. 투자 권유가 아닌 <b>재미용 시뮬레이션</b>입니다.</div>
       </div>
     </section>
 
     <!-- ============ 탭 2 : 월급 적립식 ============ -->
     <section class="mode" id="tab-dca">
       <h2 class="section-title">그때부터 모았다면</h2>
-      <p class="section-desc">같은 돈을 <b>과거 그 시점</b>부터 모았다면 지금 얼마일까요. 예적금과 지수·종목을 나란히 비교합니다.</p>
+      <p class="section-desc">같은 돈을 <b>과거 그 시점</b>부터 모았다면 지금 얼마일까요. 매달 같은 금액을 꾸준히 넣는 방식(<b>적립식</b>)으로, 예적금과 지수·종목을 나란히 비교합니다.</p>
 
       <div class="tm-banner" id="m3-banner">
         <div class="tm-top">

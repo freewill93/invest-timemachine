@@ -1552,14 +1552,14 @@ table.cmp td.neg { color: var(--blue); }
   justify-content: center;
   gap: 1px;
   min-height: 52px;
-  padding: 6px 2px;
+  padding: 6px 1px;
   border: 1px solid var(--line);
   background: #fff;
   border-radius: 12px;
   font: inherit;
   cursor: pointer;
 }
-.mode-chips b { font-size: 13px; font-weight: 800; letter-spacing: -0.04em; color: var(--ink-2); }
+.mode-chips b { font-size: 12px; font-weight: 800; letter-spacing: -0.045em; color: var(--ink-2); white-space: nowrap; }
 .mode-chips em { font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--gray-2); }
 .mode-chips button.is-active { border-color: var(--blue); background: #F7FAFF; }
 .mode-chips button.is-active b { color: var(--blue-dark); }
@@ -1587,3 +1587,149 @@ table.cmp td.neg { color: var(--blue); }
   word-break: keep-all;
 }
 .housing-calc b { color: var(--blue-dark); }
+/* =========================================================
+   초보자용 추가 — 시작 안내 · 역산 추천 카드 · 쉬운 해설
+   ========================================================= */
+
+/* 시작 안내(첫 화면) 칩 */
+.intro-acts { display: grid; grid-template-columns: 1fr; gap: 7px; }
+.intro-chip { min-height: 58px; padding: 10px 14px; }
+.intro-chip b { font-size: 15px; }
+.intro-chip em { font-size: 12px; }
+.intro-chip[data-path="full"] { border-color: var(--blue); background: #F7FAFF; }
+.intro-chip[data-path="full"] b { color: var(--blue-dark); }
+
+/* 질문 아래 한 줄 풀이 */
+.chat-gloss {
+  margin: 8px 2px 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  font-weight: 600;
+  color: var(--gray-2);
+  word-break: keep-all;
+}
+
+/* 역산 추천값 */
+.need-horiz { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.need-horiz-lbl {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--gray-2);
+  padding-left: 2px;
+}
+.need-hchip {
+  flex: 1 1 0;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 11px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--gray);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.need-hchip.is-on { border-color: var(--blue); background: #F7FAFF; color: var(--blue-dark); }
+.need-hchip:active { transform: scale(.97); }
+
+.need-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 13px 14px 12px;
+  border-radius: 15px;
+  background: linear-gradient(180deg, #F2F8FF, #EAF3FF);
+  border: 1px solid #D6E6FB;
+}
+.need-card.is-done { background: linear-gradient(180deg, #EFFBF5, #E4F7EE); border-color: #CDEEDC; }
+.need-lbl { font-size: 11.5px; font-weight: 800; color: var(--blue-dark); letter-spacing: -0.02em; }
+.need-num {
+  font-size: 27px;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  line-height: 1.15;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.need-card.is-done .need-num { font-size: 22px; color: #0A8A5C; }
+.need-basis {
+  font-size: 12.5px;
+  line-height: 1.5;
+  font-weight: 700;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+}
+.need-foot {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--gray-2);
+  word-break: keep-all;
+}
+
+.need-acts { display: flex; gap: 6px; margin-top: 8px; }
+.need-go {
+  flex: 1 1 auto;
+  min-height: 50px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--blue);
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  cursor: pointer;
+}
+.need-go:active { transform: scale(.985); }
+.need-alt {
+  flex: 0 0 auto;
+  min-width: 72px;
+  min-height: 50px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 12px;
+  color: var(--gray);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  cursor: pointer;
+}
+.need-alt:active { transform: scale(.98); }
+.need-manual { margin-top: 8px; }
+.chat-log.is-short { height: calc(100dvh - 520px); min-height: 132px; }
+
+/* 결과 · 쉽게 말하면 */
+.easy-card { padding: 15px 16px 14px; background: #F7FBF8; border: 1px solid #E3F1E9; }
+.easy-head { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; }
+.easy-ico { font-size: 15px; }
+.easy-head b { font-size: 13.5px; font-weight: 800; letter-spacing: -0.03em; color: #0A8A5C; }
+.easy-body { margin: 0; }
+.easy-body b {
+  display: block;
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+}
+.easy-body span {
+  display: block;
+  margin-top: 4px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--gray);
+  word-break: keep-all;
+}

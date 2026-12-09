@@ -164,6 +164,30 @@ def months_for(p, asset, monthly):
     return math.log(ratio) / math.log(1 + r)
 
 
+def need_monthly(p, asset, age, ret_age):
+    """app.js fNeedMonthly 와 같은 역산: (kind, 필요 월 저축액/만원)"""
+    N = int(round((ret_age - age) * 12))
+    T = p["invest"]
+    A = max(0, asset)
+    r = p["r"]
+    if p["need"] <= 0:
+        return ("covered", 0)
+    if N < 12:
+        return ("short", 0)
+    g = (1 + r) ** N
+    if T - A * g <= 0:
+        return ("done", 0)
+    m = (T - A) / N if abs(r) < 1e-9 else (T - A * g) * r / (g - 1)
+    man = int(math.ceil(m / MAN - 1e-9))
+    if man > 5000:
+        return ("capped", 5000)
+    return ("ok", man)
+
+
+def ret_age_text(age, months):
+    return int(math.floor(age + months / 12.0 + 0.5))
+
+
 BANDS = [(90, 1210), (80, 5108), (70, 10296), (60, 16472), (50, 23860),
          (40, 33050), (30, 46180), (20, 69380), (10, 110020)]
 
@@ -350,28 +374,36 @@ def main():
             skip: document.querySelector('#f-skip').innerText
         })""")
         note("  " + json.dumps(first, ensure_ascii=False))
-        if "누구와 살게 될지" in first["say"] and first["ai"] == 1 and first["me"] == 0:
-            ok("첫 질문 = AI 말풍선 1개 (가구 구성)")
+        if "은퇴 준비" in first["say"] and "숫자는 대충 골라도" in first["say"] and first["ai"] == 1 and first["me"] == 0:
+            ok("시작 안내 = 이 앱이 해 주는 일 + '숫자는 대충 골라도 됩니다' (질문 전 1개)")
         else:
-            fail("첫 질문 말풍선 이상: " + json.dumps(first, ensure_ascii=False))
-        if first["chips"] == ["1인 가구", "부부 2인", "3인 가족", "4인 이상"]:
-            ok("가구 선택지 칩 4개 = " + " · ".join(first["chips"]))
+            fail("시작 안내 말풍선 이상: " + json.dumps(first, ensure_ascii=False))
+        if len(first["chips"]) == 2 and first["chips"][0].startswith("차근차근 답할게요") and first["chips"][1].startswith("빠른 길"):
+            ok("시작 선택 = 차근차근 / 빠른 길(3개만)")
         else:
-            fail("가구 칩 이상: " + str(first["chips"]))
-        if first["skip"] == "결과 바로 보기":
-            ok("우측 상단 '결과 바로 보기' 스킵 버튼")
+            fail("시작 선택 칩 이상: " + str(first["chips"]))
+        if first["skip"] == "질문 없이 결과 보기":
+            ok("우측 상단 '질문 없이 결과 보기' 스킵 버튼")
         else:
             fail("스킵 버튼 문구 이상: " + first["skip"])
-        if "1 / " in first["prog"]:
-            ok("진행 표시 = " + first["prog"])
+        if first["prog"] == "시작":
+            ok("진행 표시 = 시작")
         else:
             fail("진행 표시 이상: " + first["prog"])
-        overflow(page, "탭1 챗봇 첫 화면")
-        shot(page, "01-chat-start.png")
+        overflow(page, "탭1 시작 안내")
+        shot(page, "20-intro.png")
 
         note("\n=== 1. 챗봇 대화 진행 (칩 + 숫자 키패드) ===")
+        page.click('[data-path="full"]')
+        page.wait_for_timeout(320)
+        has_text(page, "첫 질문", ["누구와 살게 될지", "1인 가구", "4인 이상"])
+        if "1 / " in page.inner_text("#f-chat-progress"):
+            ok("진행 표시 = " + page.inner_text("#f-chat-progress"))
+        else:
+            fail("진행 표시 이상: " + page.inner_text("#f-chat-progress"))
+        shot(page, "01-chat-start.png")
         chat_chip(page, 1)              # 부부 2인
-        has_text(page, "가구 답변 후", ["부부 2인", "지금 만 나이"])
+        has_text(page, "가구 답변 후", ["부부 2인", "나이"])
         age_attr = page.evaluate("""() => { const e = document.querySelector('#f-chat-num');
             return {im: e.getAttribute('inputmode'), pat: e.getAttribute('pattern'), type: e.type, val: e.value,
                     h: Math.round(e.closest('.numfield').getBoundingClientRect().height)}; }""")
@@ -406,21 +438,123 @@ def main():
         else:
             fail("범위 밖 값이 답변으로 처리됨")
         chat_q(page, 40)                # 40세
-        has_text(page, "나이 답변 후", ["만 40세", "권장 생활비는 최소 248만원 · 적정 350만원"])
+        has_text(page, "나이 답변 후", ["만 40세", "최소 248만원 · 넉넉하게 350만원"])
         chat_q(page, 350)               # 생활비 350만원
         shot(page, "02-chat-mid.png")
-        chat_chip(page, 1)              # 4% 인출 룰
-        has_text(page, "운용 방식 답변 후", ["4% 인출 룰", "투자하고 있는 자산"])
+        if page.locator(".chat-gloss").count() and "4%씩" in page.inner_text(".chat-gloss"):
+            ok("용어 한 줄 풀이 = " + page.inner_text(".chat-gloss"))
+        else:
+            fail("용어 한 줄 풀이 없음")
+        chat_chip(page, 1)              # 4%씩 꺼내 쓰기
+        has_text(page, "운용 방식 답변 후", ["매년 4%씩 꺼내 쓰기", "모아 둔 돈"])
         chat_q(page, 5000)              # 자산 5,000만원
-        chat_q(page, 100)               # 매달 100만원
-        chat_chip(page, 1)              # 중립 7%
-        chat_chip(page, 0)              # 물가 반영
+        chat_chip(page, 1)              # 균형 7%
+        chat_chip(page, 0)              # 물가 오르는 것도 넣기
         chat_q(page, 5000)              # 퇴직금 5,000만원
         has_text(page, "퇴직금 답변 후", ["퇴직금은 어떻게 받을 예정인가요"])
-        chat_chip(page, 0)              # 은퇴 시 일시금
+        chat_chip(page, 0)              # 은퇴할 때 한꺼번에
         chat_q(page, 150)               # 연금 150만원
-        chat_chip(page, 1)              # 주택연금 안 함
-        page.wait_for_timeout(300)
+        chat_chip(page, 1)              # 주택연금 안 씀
+        page.wait_for_timeout(320)
+
+        note("\n--- 역산 추천값 (목표까지 한 달에 얼마) ---")
+        p_base = fparams(3500000, pension=1500000, sev=50000000, sev_mode="lump", rate=7, infl=True)
+        m_base = months_for(p_base, 50000000, 1000000)
+        rec_kind, rec_man = need_monthly(p_base, 50000000, 40, 65)
+        note("  독립 계산: %s · 월 %d만원" % (rec_kind, rec_man))
+        need = page.evaluate("""() => ({
+            big: document.querySelector('.need-num').innerText,
+            basis: document.querySelector('.need-basis').innerText,
+            foot: document.querySelector('.need-foot').innerText,
+            hz: Array.from(document.querySelectorAll('.need-hchip')).map(b => b.innerText),
+            on: document.querySelector('.need-hchip.is-on') ? document.querySelector('.need-hchip.is-on').innerText : '',
+            acts: Array.from(document.querySelectorAll('.need-go, .need-alt')).map(b => b.innerText),
+            manual: !document.querySelector('#f-need-manual').hidden
+        })""")
+        note("  화면: " + json.dumps(need, ensure_ascii=False))
+        if need["big"] == "한 달 %d만원" % rec_man:
+            ok("추천값 = %s (독립 역산 일치)" % need["big"])
+        else:
+            fail("추천값 불일치: 화면 %r ≠ 계산 %d만원" % (need["big"], rec_man))
+        if "5,000만원" in need["basis"] and ("매달 %d만원" % rec_man) in need["basis"] and "만 65세" in need["basis"] and (wonk(p_base["target"]) in need["basis"]) and "퇴직금 포함" in need["basis"]:
+            ok("계산 근거 한 줄 = " + need["basis"])
+        else:
+            fail("계산 근거 문구 이상: " + need["basis"])
+        if "한 해 7%씩" in need["foot"] and "물가가 2.5%" in need["foot"]:
+            ok("가정 한 줄 = " + need["foot"])
+        else:
+            fail("가정 문구 이상: " + need["foot"])
+        if need["hz"] == ["만 55세", "만 60세", "만 65세"] and need["on"] == "만 65세":
+            ok("기간 칩 3개 · 기본 만 65세")
+        else:
+            fail("기간 칩 이상: " + json.dumps(need["hz"], ensure_ascii=False) + " on=" + need["on"])
+        if need["acts"] == ["이 금액으로 할게요", "직접 입력", "모르겠어요"]:
+            ok("원터치 칩 = 추천값 / 직접 입력 / 모르겠어요")
+        else:
+            fail("추천값 칩 이상: " + str(need["acts"]))
+        if not need["manual"]:
+            ok("직접 입력 전에는 숫자 키패드 숨김")
+        else:
+            fail("직접 입력 전인데 숫자 입력이 보임")
+        overflow(page, "역산 추천 카드")
+        shot(page, "21-need-rec.png")
+
+        # 기간을 바꾸면 추천값이 다시 계산된다
+        page.click('[data-retage="60"]')
+        page.wait_for_timeout(260)
+        kind60, man60 = need_monthly(p_base, 50000000, 40, 60)
+        big60 = page.inner_text(".need-num")
+        if big60 == "한 달 %d만원" % man60 and man60 > rec_man:
+            ok("만 60세로 바꾸면 %s (더 짧은 기간 → 더 많이)" % big60)
+        else:
+            fail("기간 변경 추천값 이상: %s (계산 %d만원)" % (big60, man60))
+        shot(page, "22-need-60.png")
+        page.click('[data-retage="65"]')
+        page.wait_for_timeout(240)
+
+        # 직접 입력 → 숫자 키패드
+        page.click('[data-need="manual"]')
+        page.wait_for_timeout(240)
+        man = page.evaluate("""() => { const e = document.querySelector('#f-chat-num');
+            return e ? {im: e.getAttribute('inputmode'), val: e.value, h: Math.round(e.closest('.numfield').getBoundingClientRect().height)} : null; }""")
+        if man and man["im"] == "numeric" and man["h"] >= 44:
+            ok("'직접 입력' → 숫자 키패드(inputmode=numeric, %dpx) · 시작값 %s만원" % (man["h"], man["val"]))
+        else:
+            fail("직접 입력 키패드 이상: " + json.dumps(man, ensure_ascii=False))
+        shot(page, "23-need-manual.png")
+
+        # 모르겠어요 → 추천값 적용 + 안내 말풍선
+        page.click('[data-need="unsure"]')
+        page.wait_for_timeout(320)
+        me_last = page.eval_on_selector_all("#f-log .msg.me", "els => els.map(e => e.innerText)")
+        if me_last[-1] == "매달 %d만원" % rec_man:
+            ok("'모르겠어요' → 추천값이 답으로 들어감 (%s)" % me_last[-1])
+        else:
+            fail("'모르겠어요' 답변 이상: " + str(me_last[-1:]))
+        if "제가 계산한 값으로 시작해 볼게요" in page.inner_text("#f-log"):
+            ok("'모르겠어요' 뒤 안내 말풍선")
+        else:
+            fail("'모르겠어요' 안내 말풍선 없음")
+        page.wait_for_timeout(2200)
+        shot(page, "24-need-unsure.png")
+
+        # 마지막 문항이므로 답하면 대화가 끝난다 → 답변 말풍선을 눌러 되돌아가 직접 입력
+        if "다 됐어요" in page.inner_text("#f-log") and page.locator("#f-see-result").count():
+            ok("추천값을 고르면 바로 완료 말풍선 (마지막 문항)")
+        else:
+            fail("추천값 선택 후 완료되지 않음")
+        page.locator('.me-bub[data-qid="monthly"]').scroll_into_view_if_needed()
+        page.locator('.me-bub[data-qid="monthly"]').click()
+        page.wait_for_timeout(320)
+        if page.locator('[data-need="manual"]').count():
+            ok("'매달 넣을 돈' 답변 탭 → 그 질문으로 되돌아감 (추천 카드 다시 표시)")
+        else:
+            fail("추천 카드 되돌아가기 실패")
+        page.click('[data-need="manual"]')
+        page.wait_for_timeout(200)
+        page.fill("#f-chat-num", "100")
+        page.click("#f-chat-send")
+        page.wait_for_timeout(320)
 
         done = page.evaluate("""() => ({
             log: document.querySelector('#f-log').innerText,
@@ -428,18 +562,16 @@ def main():
             dockHidden: document.querySelector('#f-dock').hidden,
             cta: !!document.querySelector('#f-see-result')
         })""")
-        p_base = fparams(3500000, pension=1500000, sev=50000000, sev_mode="lump", rate=7, infl=True)
-        m_base = months_for(p_base, 50000000, 1000000)
-        if "다 됐어요" in done["log"] and "내 은퇴 설계 결과 보기" in done["log"] and done["cta"]:
-            ok("대화 완료 말풍선 + '내 은퇴 설계 결과 보기' 버튼")
+        if "다 됐어요" in done["log"] and "내 결과 보기" in done["log"] and done["cta"]:
+            ok("대화 완료 말풍선 + '내 결과 보기' 버튼")
         else:
             fail("완료 말풍선/CTA 이상: " + done["log"][-200:])
-        if ("필요 목표 자산 " + wonk(p_base["target"])) in done["log"]:
-            ok("완료 말풍선 목표 자산 = %s (독립 재계산 일치)" % wonk(p_base["target"]))
+        if ("은퇴할 때 필요한 돈은 " + wonk(p_base["target"])) in done["log"]:
+            ok("완료 말풍선 필요한 돈 = %s (독립 재계산 일치)" % wonk(p_base["target"]))
         else:
-            fail("완료 말풍선 목표 금액 불일치 (계산 %s)" % wonk(p_base["target"]))
-        if ("만 %d세에 은퇴 가능" % int(40 + m_base // 12)) in done["log"]:
-            ok("완료 말풍선 은퇴 나이 = 만 %d세 (약 %s 후)" % (int(40 + m_base // 12), span(m_base)))
+            fail("완료 말풍선 금액 불일치 (계산 %s)" % wonk(p_base["target"]))
+        if ("만 %d세에 은퇴 가능" % ret_age_text(40, m_base)) in done["log"]:
+            ok("완료 말풍선 은퇴 나이 = 만 %d세 (약 %s 후)" % (ret_age_text(40, m_base), span(m_base)))
         else:
             fail("완료 말풍선 은퇴 나이 불일치 (계산 약 %s 후)" % span(m_base))
         if done["dockHidden"] and done["prog"] == "완료":
@@ -456,25 +588,31 @@ def main():
             ok("결과 대시보드로 전환 (챗봇 숨김)")
         else:
             fail("결과 대시보드 전환이 안 됨")
-        if page.inner_text("#f-restart") == "← 대화 다시 하기":
-            ok("상단 '← 대화 다시 하기' 버튼")
+        if page.inner_text("#f-restart") == "← 처음부터 다시":
+            ok("상단 '← 처음부터 다시' 버튼")
         else:
-            fail("대화 다시 하기 버튼 이상: " + page.inner_text("#f-restart"))
+            fail("처음부터 다시 버튼 이상: " + page.inner_text("#f-restart"))
         expect(page, "#f-target", wonk(p_base["target"]), "필요 목표 자산")
-        expect(page, "#f-rule", "4% 룰", "운용 방식 배지")
-        expect(page, "#f-res-mode", "4% 인출 룰", "결과 상단 운용 방식")
+        expect(page, "#f-rule", "매년 4%씩", "운용 방식 배지")
+        expect(page, "#f-res-mode", "매년 4%씩 꺼내 쓰기", "결과 상단 운용 방식")
         sub = page.inner_text("#f-target-sub")
-        if ("퇴직금 " + wonk(p_base["lump"]) + " 빼면 투자로 " + wonk(p_base["invest"])) in sub:
+        if ("퇴직금 " + wonk(p_base["lump"]) + "을 빼면 " + wonk(p_base["invest"])) in sub:
             ok("퇴직금 차감 안내 = " + sub)
         else:
             fail("퇴직금 차감 안내 이상: " + sub)
+        easy = page.inner_text("#f-easy").replace("\n", " / ")
+        ret_b = ret_age_text(40, m_base)
+        if ("매달 " + won(1000000) + "씩") in easy and ("만 %d세" % ret_b) in easy and wonk(p_base["target"]) in easy:
+            ok("쉬운 해설 = " + easy)
+        else:
+            fail("쉬운 해설 이상: " + easy)
         badge = page.inner_text("#f-pension-badge").replace("\n", " / ")
-        if "생활비의 42.9%를 연금이 채워요" in badge and "월 200만원 부족" in badge:
+        if "생활비의 42.9%를 연금이 채워요" in badge and "200만원 부족" in badge:
             ok("연금 충당 배지 = " + badge)
         else:
             fail("연금 충당 배지 이상: " + badge)
         cover = page.inner_text("#f-cover-legend").replace("\n", " ")
-        if ("국민·개인연금 " + won(1500000)) in cover and ("투자 인출 " + won(2000000)) in cover:
+        if ("국민·개인연금 " + won(1500000)) in cover and ("모아 둔 돈 " + won(2000000)) in cover:
             ok("연금/퇴직금 충당 비율 바 = " + cover)
         else:
             fail("충당 비율 바 이상: " + cover)
@@ -484,10 +622,10 @@ def main():
             ok("달성률 표시 = %s · 남은 금액 %s" % (lbl, page.inner_text("#f-remain-lbl")))
         else:
             fail("달성률 표시 이상: " + lbl)
-        expect(page, "#f-period", "약 %s 후" % span(m_base), "예상 달성 기간")
-        expect(page, "#f-retire", "만 %d세에 은퇴 가능" % int(40 + m_base // 12), "은퇴 가능 나이")
+        expect(page, "#f-period", "약 %s 후" % span(m_base), "목표까지 걸리는 시간")
+        expect(page, "#f-retire", "만 %d세에 은퇴 가능" % ret_b, "은퇴 가능 나이")
         ctx_line = page.inner_text("#f-hero-ctx")
-        if ctx_line == "부부 2인 · 만 40세 · 월 생활비 350만원 · 4% 인출 룰":
+        if ctx_line == "부부 2인 · 만 40세 · 한 달 생활비 350만원 · 매년 4%씩 꺼내 쓰기":
             ok("조건 요약 = " + ctx_line)
         else:
             fail("조건 요약 이상: " + ctx_line)
@@ -499,16 +637,16 @@ def main():
         set_mode(page, "div")
         p_div = fparams(3500000, pension=1500000, sev=50000000, mode="div", div=5.0, rate=7)
         expect(page, "#f-target", wonk(p_div["target"]), "배당금형(연 5.0%) 목표")
-        expect(page, "#f-rule", "배당 5.0%", "배당금형 배지")
+        expect(page, "#f-rule", "배당 연 5.0%", "배당 받아 쓰기 배지")
         if page.locator("#f-mode-rate-row").is_visible() and page.input_value("#f-mode-rate") == "5.0":
             ok("배당률 입력 노출 · 기본 5.0%")
         else:
             fail("배당률 입력/기본값 이상")
         desc = page.inner_text("#f-mode-desc")
-        if "원금은 건드리지 않고 배당금으로만" in desc:
-            ok("배당금형 설명 = " + desc)
+        if "모은 돈은 그대로 두고" in desc:
+            ok("배당 받아 쓰기 설명 = " + desc)
         else:
-            fail("배당금형 설명 이상: " + desc)
+            fail("배당 설명 이상: " + desc)
         page.wait_for_timeout(2400)
         shot(page, "05-result-dividend.png", el="#f-quick")
 
@@ -542,12 +680,12 @@ def main():
         set_mode(page, "dep")
         p_dep = fparams(3500000, pension=1500000, sev=50000000, mode="dep", dep=3.0, rate=7)
         expect(page, "#f-target", wonk(p_dep["target"]), "예금형(연 3.0% · 30년) 목표")
-        expect(page, "#f-rule", "예금 3.0% · 30년", "예금형 배지")
+        expect(page, "#f-rule", "이자 연 3.0% · 30년", "30년에 나눠 쓰기 배지")
         if p_dep["target"] < p_base["target"]:
             ok("예금형 목표(%s) < 4%% 인출 목표(%s) — 30년 소진이라 가장 작음" % (wonk(p_dep["target"]), wonk(p_base["target"])))
         else:
             fail("예금형이 4% 인출보다 크게 계산됨")
-        if "예금 이자율" in page.inner_text("#f-mode-rate-lbl"):
+        if "예금 이자" in page.inner_text("#f-mode-rate-lbl"):
             ok("예금형은 이자율 입력으로 전환")
         else:
             fail("예금형 이자율 라벨 이상")
@@ -631,14 +769,14 @@ def main():
             ok("일시금 반영으로 달성이 %s → %s 로 앞당겨짐" % (span(m_nosev), span(m_lump)))
         else:
             fail("일시금이 달성 시기를 앞당기지 않음")
-        expect(page, "#f-retire", "만 %d세에 은퇴 가능" % int(40 + m_lump // 12), "일시금 은퇴 나이")
+        expect(page, "#f-retire", "만 %d세에 은퇴 가능" % ret_age_text(40, m_lump), "일시금 은퇴 나이")
 
         page.click('#f-sevmode button[data-sevmode="monthly"]')
         page.wait_for_timeout(250)
         p_mon = fparams(3500000, pension=1500000, sev=50000000, sev_mode="monthly", rate=7)
         expect(page, "#f-target", wonk(p_mon["target"]), "월 연금(20년) 목표")
         legend = page.inner_text("#f-cover-legend").replace("\n", " ")
-        if ("퇴직연금 " + won(p_mon["sev_m"])) in legend:
+        if ("퇴직금 " + won(p_mon["sev_m"])) in legend:
             ok("월 연금 = 5,000만 ÷ 240 = %s 가 연금에 합산" % won(p_mon["sev_m"]))
         else:
             fail("퇴직연금 합산 표시 없음: " + legend)
@@ -707,7 +845,7 @@ def main():
             ok("생활비 50만 < 연금 150만 → 목표 0원 (연금만으로 충족)")
         else:
             fail("연금 충족 엣지 목표 이상: " + page.inner_text("#f-target"))
-        if "연금만으로 충족" in page.inner_text("#f-period"):
+        if "연금만으로 충분" in page.inner_text("#f-period"):
             ok("달성 기간 = 연금만으로 충족 · " + page.inner_text("#f-retire"))
         else:
             fail("연금 충족 엣지 표시 이상: " + page.inner_text("#f-period"))
@@ -777,34 +915,39 @@ def main():
         note("\n=== 8. 챗봇 되돌아가기 · 스킵 · 대화 다시 하기 ===")
         page.click("#f-restart")
         page.wait_for_timeout(350)
-        if page.locator("#f-chat").is_visible() and page.locator("#f-log .msg.ai").count() == 1:
-            ok("'대화 다시 하기' → 첫 질문부터 다시 시작")
+        if page.locator("#f-chat").is_visible() and page.locator("#f-log .msg.ai").count() == 1 \
+                and "숫자는 대충 골라도" in page.inner_text("#f-log"):
+            ok("'처음부터 다시' → 시작 안내부터 다시")
         else:
-            fail("대화 다시 하기 동작 이상")
-        # 주택연금 포함 경로 (시세·나이 질문 + 월지급금 요약 말풍선)
+            fail("처음부터 다시 동작 이상")
+        page.click('[data-path="full"]')
+        page.wait_for_timeout(300)
+        # 주택연금 포함 경로 (집값·나이 질문 + 월지급금 요약 말풍선 + 마지막 역산 카드)
         chat_chip(page, 1)
         chat_q(page, 45)
         chat_num(page, 300)
-        chat_chip(page, 2)              # 예금형
-        chat_q(page, 3)                 # 이자율 3%
-        chat_q(page, 10000)
-        chat_q(page, 50)
-        chat_chip(page, 0)              # 보수적 4%
+        chat_chip(page, 2)              # 30년에 나눠 쓰기
+        chat_q(page, 3)                 # 이자 3%
+        chat_q(page, 10000)             # 모아 둔 돈 1억
+        chat_chip(page, 0)              # 안전하게 4%
         chat_chip(page, 0)              # 물가 반영
         chat_q(page, 0)                 # 퇴직금 생략(0원)
         chat_q(page, 150)               # 연금 150만원
-        chat_chip(page, 0)              # 주택연금 활용
+        chat_chip(page, 0)              # 주택연금 써 볼게요
         page.wait_for_timeout(200)
-        has_text(page, "주택연금 경로", ["집 시세는 얼마 정도예요", "12억 이하"])
+        has_text(page, "주택연금 경로", ["집값은 얼마 정도예요", "12억 이하"])
         chat_q(page, 70000)             # 7억
         chat_q(page, 65)                # 65세
         page.wait_for_timeout(250)
         lt = log_text(page)
         amt = hf_monthly(700000000, 65) * 1000
-        if ("집 7억원 · 만 65세면" in lt) and ("월 " + won(amt)) in lt:
-            ok("시세·나이 답변 후 월지급금 말풍선 = 월 %s" % won(amt))
+        if ("집 7억원 · 만 65세면" in lt) and ("한 달 " + won(amt)) in lt:
+            ok("시세·나이 답변 후 월지급금 말풍선 = 한 달 %s" % won(amt))
         else:
             fail("주택연금 요약 말풍선 이상: " + lt[-260:])
+        page.click('[data-need="use"]')
+        page.wait_for_timeout(300)
+        lt = log_text(page)
         if "다 됐어요" in lt:
             ok("주택연금 포함 대화 완료")
         else:
@@ -829,7 +972,7 @@ def main():
             fail("되돌아가기 실패: " + json.dumps(back, ensure_ascii=False))
         chat_num(page, 400)
         page.wait_for_timeout(250)
-        if "어떤 방식으로 꺼내 쓸지" in log_text(page):
+        if "어떤 방법으로 꺼내 쓸지" in log_text(page):
             ok("생활비를 400만원으로 고쳐 답하면 다음 질문으로 이어짐")
         else:
             fail("수정 후 대화 재개 실패")
@@ -948,7 +1091,7 @@ def main():
         page.wait_for_timeout(300)
         audit = page.evaluate("""() => {
             const sels = ['.chat-chip', '.qchip', '.chat-send', '.chat-skip', '.chat-num', '#f-restart',
-                          '.mode-chips button', '.seg-inline button', '.quick-fold', '.numfield'];
+                          '.need-go', '.need-alt', '.mode-chips button', '.seg-inline button', '.quick-fold', '.numfield'];
             const bad = [];
             document.querySelectorAll(sels.join(',')).forEach(el => {
                 const r = el.getBoundingClientRect();
@@ -973,9 +1116,9 @@ def main():
             fail("활자 위계 이상: " + json.dumps(audit, ensure_ascii=False))
 
         note("\n--- ? 도움말 바텀시트 3종 ---")
-        for key, want in [("target", "목표 자산은 어떻게 계산하나요"),
-                          ("quick", "빠른 조건 조정"),
-                          ("rank", "상위 % 비교 기준")]:
+        for key, want in [("target", "이 금액은 어떻게 계산했나요"),
+                          ("quick", "조건 바꿔 보기"),
+                          ("rank", "상위 %는 어떻게 비교했나요")]:
             page.locator('#tab-free [data-help="%s"]' % key).first.click()
             page.wait_for_timeout(260)
             if not page.locator("#modal").is_visible():
@@ -999,9 +1142,155 @@ def main():
         page.wait_for_timeout(200)
         overflow(page, "결과 전체")
         shot(page, "16-result-full.png", full=True)
+        shot(page, "25-result-easy.png", el=".easy-card")
         shot(page, "17-result-quick.png", el="#f-quick")
         shot(page, "18-result-chart.png", el="#tab-free .chart-card")
         shot(page, "19-result-whatif.png", el="#f-whatif")
+
+        note("\n=== 17. 빠른 길(3문항) · 역산 분기 · 쉬운 말 ===")
+        page.click('.seg-item[data-tab="free"]')
+        page.wait_for_timeout(200)
+        page.click("#f-restart")
+        page.wait_for_timeout(320)
+        page.click('[data-path="quick"]')
+        page.wait_for_timeout(320)
+        has_text(page, "빠른 길 시작", ["나이", "1 / 3"])
+        # 생활비 질문에는 최소/넉넉 칩이 함께 나온다
+        chat_q(page, 40)
+        page.wait_for_timeout(220)
+        living_chips = page.eval_on_selector_all("#f-dock .qchip", "els => els.map(e => e.innerText)")
+        note("  생활비 칩: " + json.dumps(living_chips, ensure_ascii=False))
+        if len(living_chips) == 2 and living_chips[0].startswith("최소") and living_chips[1].startswith("넉넉하게"):
+            ok("생활비 질문에 최소·넉넉 권장값 칩 = " + " / ".join(living_chips))
+        else:
+            fail("생활비 권장값 칩 이상: " + str(living_chips))
+        chat_q(page, 350)
+        page.wait_for_timeout(200)
+        if page.inner_text("#f-chat-progress") == "3 / 3":
+            ok("빠른 길 = 3문항만 (나이 · 생활비 · 모아 둔 돈)")
+        else:
+            fail("빠른 길 문항 수 이상: " + page.inner_text("#f-chat-progress"))
+        chat_q(page, 5000)
+        page.wait_for_timeout(350)
+        q_log = page.inner_text("#f-chat")
+        q_p = fparams(3500000, pension=1500000, sev=0, rate=7, infl=True)
+        q_kind, q_man = need_monthly(q_p, 50000000, 40, 65)
+        if "질문은 3개만 받았어요" in q_log and "다 됐어요" in q_log:
+            ok("빠른 길 완료 = 3문항 뒤 기본값 안내 말풍선")
+        else:
+            fail("빠른 길 완료 말풍선 이상")
+        if ("매달 넣을 돈은 목표에 맞춰 " + won(q_man * MAN)) in q_log:
+            ok("빠른 길은 매달 넣을 돈을 목표에 맞춰 %d만원으로 자동 설정" % q_man)
+        else:
+            fail("빠른 길 자동 설정 금액 이상: " + q_log[-240:])
+        shot(page, "26-quick-done.png")
+        page.click("#f-see-result")
+        page.wait_for_timeout(420)
+        expect(page, "#f-target", wonk(q_p["target"]), "빠른 길 결과 목표")
+        q_m = months_for(q_p, 50000000, q_man * MAN)
+        expect(page, "#f-retire", "만 %d세에 은퇴 가능" % ret_age_text(40, q_m), "빠른 길 은퇴 나이 (만 65세)")
+        easy_q = page.inner_text("#f-easy").replace("\n", " / ")
+        if ("매달 " + won(q_man * MAN) + "씩") in easy_q:
+            ok("빠른 길 쉬운 해설 = " + easy_q)
+        else:
+            fail("빠른 길 쉬운 해설 이상: " + easy_q)
+        shot(page, "27-quick-result.png", el=".free-hero")
+
+        note("\n--- 분기 ① 이미 모은 돈만으로 충분 ---")
+        page.click("#f-restart")
+        page.wait_for_timeout(300)
+        page.click('[data-path="full"]')
+        page.wait_for_timeout(300)
+        chat_chip(page, 1)
+        chat_q(page, 40)
+        chat_q(page, 350)
+        chat_chip(page, 1)
+        page.fill("#f-chat-num", "50000")
+        page.click("#f-chat-send")
+        page.wait_for_timeout(260)
+        chat_chip(page, 1)
+        chat_chip(page, 0)
+        chat_q(page, 0)
+        chat_q(page, 150)
+        chat_chip(page, 1)
+        page.wait_for_timeout(320)
+        d_big = page.inner_text(".need-num")
+        d_basis = page.inner_text(".need-basis")
+        d_acts = page.eval_on_selector_all(".need-go, .need-alt", "els => els.map(e => e.innerText)")
+        if d_big == "매달 안 넣어도 돼요" and "5억원만으로도" in d_basis:
+            ok("분기 ① = " + d_big + " · " + d_basis)
+        else:
+            fail("분기 ① 문구 이상: %r / %r" % (d_big, d_basis))
+        if d_acts == ["안 넣을게요", "직접 입력"]:
+            ok("분기 ① 은 '모르겠어요' 없이 두 선택지만")
+        else:
+            fail("분기 ① 선택지 이상: " + str(d_acts))
+        shot(page, "28-need-done.png")
+
+        note("\n--- 분기 ② 최대 금액으로도 부족 ---")
+        page.locator('.me-bub[data-qid="hh"]').scroll_into_view_if_needed()
+        page.locator('.me-bub[data-qid="hh"]').click()
+        page.wait_for_timeout(320)
+        chat_chip(page, 1)
+        page.fill("#f-chat-num", "58")
+        page.click("#f-chat-send")
+        page.wait_for_timeout(240)
+        page.fill("#f-chat-num", "3000")
+        page.click("#f-chat-send")
+        page.wait_for_timeout(240)
+        chat_chip(page, 1)
+        chat_q(page, 0)
+        chat_chip(page, 0)
+        chat_chip(page, 0)
+        chat_q(page, 0)
+        chat_q(page, 0)
+        chat_chip(page, 1)
+        page.wait_for_timeout(340)
+        c_big = page.inner_text(".need-num")
+        c_basis = page.inner_text(".need-basis")
+        note("  " + c_big + " · " + c_basis)
+        cap_kind, cap_man = need_monthly(
+            fparams(30000000, pension=0, sev=0, rate=4, infl=True), 0, 58, 65)
+        if c_big == "한 달 " + won(cap_man * MAN) and "최대" in c_basis and "모자라요" in c_basis:
+            ok("분기 ② = %s · %s" % (c_big, c_basis))
+        else:
+            fail("분기 ② 문구 이상: %r / %r (계산 %d만원)" % (c_big, c_basis, cap_man))
+        hz_small = page.evaluate("""() => Array.from(document.querySelectorAll('.need-hchip, .need-go, .need-alt'))
+            .map(e => Math.round(e.getBoundingClientRect().height))""")
+        if hz_small and min(hz_small) >= 43.5:
+            ok("추천 카드 버튼 높이 %s px (모두 44px 이상)" % str(sorted(set(hz_small))))
+        else:
+            fail("추천 카드 터치 타깃이 44px 미만: " + str(hz_small))
+        shot(page, "29-need-capped.png")
+
+        note("\n--- 쉬운 말 점검 (금융 용어가 설명 없이 남아 있지 않은지) ---")
+        JARGON = ["기대 수익률", "명목", "실질", "인출", "보간", "원리금", "담보"]
+        chat_body = page.inner_text("#f-chat") + " " + page.inner_text("#f-log")
+        bad = [t for t in JARGON if t in chat_body]
+        if bad:
+            fail("챗봇에 어려운 용어가 남아 있음: " + str(bad))
+        else:
+            ok("챗봇 문구에 금융 전문용어 %d개 없음 (%s)" % (len(JARGON), " · ".join(JARGON)))
+        if "한 해에" in chat_body and "늘어날지" in chat_body:
+            ok("'기대 수익률' → '한 해에 돈이 얼마나 늘어날지'로 바뀜")
+        else:
+            fail("수익률 질문 문구가 쉬운 말로 바뀌지 않음")
+        page.click('[data-need="use"]')
+        page.wait_for_timeout(300)
+        page.click("#f-see-result")
+        page.wait_for_timeout(420)
+        res_body = page.inner_text("#f-result")
+        bad2 = [t for t in JARGON if t in res_body]
+        if bad2:
+            fail("결과 화면에 어려운 용어가 남아 있음: " + str(bad2))
+        else:
+            ok("결과 화면 문구에도 금융 전문용어 없음")
+        easy_cap = page.inner_text("#f-easy").replace("\n", " / ")
+        if easy_cap:
+            ok("분기 ② 결과의 쉬운 해설 = " + easy_cap)
+        else:
+            fail("분기 ② 쉬운 해설 비어 있음")
+        shot(page, "30-result-capped.png", el=".free-hero")
 
         note("\n=== 16. 콘솔/페이지 에러 ===")
         if page_errors:

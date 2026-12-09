@@ -76,15 +76,20 @@
   });
 
   /* =========================================================
-     탭 1 · 경제적 자유 설계 (챗봇 대화 → 결과 대시보드)
+     탭 1 · 경제적 자유 설계 (시작 안내 → 챗봇 대화 → 결과 대시보드)
+     - 시작 안내: 이 앱이 해 주는 일 + "숫자는 대충 골라도 됩니다"
+                  + 차근차근(전체) / 빠른 길(나이·생활비·모아 둔 돈 3문항)
      - 챗봇: 한 번에 하나씩 묻고, 답하면 말풍선이 쌓인다.
              이전 답변 말풍선을 누르면 그 질문으로 되돌아가 고칠 수 있다.
-     - 목표 자산: 노후 운용 방식 3종
-         · 배당금형  = (월 부족분 × 12) / 배당률
-         · 4% 인출   = 월 부족분 × 12 × 25
-         · 예금형    = 30년(360개월) 원리금 소진 현재가치
-     - 연금 = 국민·개인연금 + 주택연금(HF 2026.3.1 표 2차원 보간) + 퇴직연금(퇴직금/240)
-     - 퇴직금 일시금 = 은퇴 시점 가용 자산에 합산 (= 투자로 채울 목표에서 차감)
+     - 필요한 돈: 생활비를 꺼내 쓰는 방법 3종
+         · 배당 받아 쓰기  = (월 부족분 × 12) / 배당률
+         · 매년 4%씩 꺼내 쓰기 = 월 부족분 × 12 × 25
+         · 30년에 나눠 쓰기 = 30년(360개월) 원리금 소진 현재가치
+     - 마지막 문항은 "목표까지 한 달에 얼마면 될까" 역산 추천값 카드
+         M = (T − A(1+r)^N) · r / ((1+r)^N − 1)   ← fNeedMonthly()
+     - 연금 = 국민·개인연금 + 주택연금(HF 2026.3.1 표 2차원 보간) + 퇴직금(÷240)
+     - 퇴직금 일시금 = 은퇴 시점 가용 자산에 합산 (= 투자로 채울 금액에서 차감)
+     - 결과 화면: 필요한 돈 · 은퇴 나이 · 모자란 생활비 · 쉬운 해설 · 차트 · 순위
      ========================================================= */
   var INFL = 0.025;
   var MAX_MONTHS = 60 * 12;
@@ -129,18 +134,18 @@
   /* ---------------- 노후 자산 운용 방식 3종 ---------------- */
   var MODES = {
     div: {
-      id: 'div', name: '배당금형',
-      desc: '원금은 건드리지 않고 배당금으로만 생활비를 충당해요.',
+      id: 'div', name: '배당금으로 생활하기',
+      desc: '모은 돈은 그대로 두고, 해마다 나오는 배당금만 받아서 생활비로 써요.',
       rateLbl: '배당률', rateDef: 5.0, rateMin: 2.0, rateMax: 10.0
     },
     rule4: {
-      id: 'rule4', name: '4% 인출 룰',
-      desc: '주식·채권 혼합 자산에서 매년 4%씩 인출해 쓰는 방식이에요.'
+      id: 'rule4', name: '매년 4%씩 꺼내 쓰기',
+      desc: '모은 돈에서 해마다 4%씩만 꺼내 써요. 30년 가까이 쓸 수 있다고 보는 가장 흔한 계산이에요.'
     },
     dep: {
-      id: 'dep', name: '예금형',
-      desc: '예금 이자와 원금을 30년에 걸쳐 나눠 쓰는 방식이라 필요 자산이 가장 작아요.',
-      rateLbl: '예금 이자율', rateDef: 3.0, rateMin: 0.5, rateMax: 7.0
+      id: 'dep', name: '30년에 나눠 쓰기',
+      desc: '예금 이자와 원금을 30년 동안 조금씩 나눠 쓰는 방식이라, 필요한 돈이 가장 적어요.',
+      rateLbl: '예금 이자', rateDef: 3.0, rateMin: 0.5, rateMax: 7.0
     }
   };
   function modeOf(id) { return MODES[id] || MODES.rule4; }
@@ -208,22 +213,23 @@
     living: 400 * MAN, mode: 'rule4', divRate: 5.0, depRate: 3.0,
     asset: 5000 * MAN, monthly: 100 * MAN, rate: 7, infl: true,
     severance: 0, sevMode: 'lump', pension: 150 * MAN,
-    housingOn: false, housePrice: 70000 * MAN, houseAge: 60
+    housingOn: false, housePrice: 70000 * MAN, houseAge: 60,
+    retAge: 65                                  /* 역산 추천값 기준 나이 */
   };
 
   /* ---------------- ? 도움말 ---------------- */
   var HELP = {
     target: {
-      title: '목표 자산은 어떻게 계산하나요',
-      body: '생활비에서 연금이 채우는 몫(국민·개인연금 + 주택연금 + 퇴직연금)을 먼저 빼고, 남은 금액을 운용 방식으로 나눠 목표 자산을 잡아요.\n\n· 배당금형 = 월 부족분 × 12 ÷ 배당률 (원금 유지)\n· 4% 인출 룰 = 월 부족분 × 12 × 25 (매년 4% 인출)\n· 예금형 = 30년 동안 매달 같은 금액을 꺼내 원리금을 모두 쓰는 현재가치 (필요 자산이 가장 작아요)\n\n예: 월 250만원 부족 → 4% 룰이면 연 3,000만원 × 25 = 7억 5,000만원.'
+      title: '이 금액은 어떻게 계산했나요',
+      body: '은퇴 후 한 달 생활비에서 연금이 채워 주는 몫(국민·개인연금 + 주택연금 + 퇴직금)을 먼저 빼고, 남은 금액을 꺼내 쓰는 방법으로 나눠서 필요한 돈을 계산해요.\n\n· 배당 받아 쓰기 = 한 달 부족분 × 12 ÷ 배당률 (원금은 그대로)\n· 매년 4%씩 꺼내 쓰기 = 한 달 부족분 × 12 × 25 (해마다 4%씩 꺼내 씀)\n· 30년에 나눠 쓰기 = 30년 동안 매달 같은 금액을 꺼내서 원금과 이자를 다 쓰는 계산 (필요한 돈이 가장 적어요)\n\n예: 한 달 250만원이 부족하면, 4%씩 꺼내 쓰는 방식으로는 연 3,000만원 × 25 = 7억 5,000만원이 필요해요.'
     },
     quick: {
-      title: '빠른 조건 조정',
-      body: '대화로 넣은 조건을 결과 화면에서 바로 바꿔 볼 수 있어요. 운용 방식을 바꾸면 필요한 목표 자산이 즉시 다시 계산되고, 생활비·월 투자금·연금·퇴직금·주택연금도 실시간으로 반영됩니다.\n\n퇴직금을 ‘은퇴 시 일시금’으로 고르면 은퇴하는 순간 자산에 더해져서 은퇴 시기가 앞당겨져요. ‘월 연금(20년)’으로 고르면 퇴직금 ÷ 240개월이 매달 연금처럼 더해집니다.'
+      title: '조건 바꿔 보기',
+      body: '대화에서 넣은 조건을 결과 화면에서 바로 바꿔 볼 수 있어요. 꺼내 쓰는 방법을 바꾸면 필요한 돈이 바로 다시 계산되고, 생활비·매달 넣는 돈·연금·퇴직금·주택연금도 바로 반영돼요.\n\n퇴직금을 ‘은퇴할 때 한꺼번에’로 고르면 은퇴하는 순간 돈이 더해져서 은퇴 시기가 앞당겨져요. ‘매달 나눠서(20년)’로 고르면 퇴직금 ÷ 240개월이 매달 연금처럼 더해져요.'
     },
     rank: {
-      title: '상위 % 비교 기준',
-      body: '2025 국가데이터처 가계금융복지조사(가구 순자산 10분위) 및 2025 KB골든라이프 보고서 기반 비교이며, 추후 실제 사용자 설정값 기반 실시간 랭킹으로 확장될 예정입니다.\n\n생활비 비교는 가구·나이의 권장값과 나란히 보여주고, 자산 순위는 가구 순자산(부동산 포함) 기준이라 투자 자산만 넣으면 실제보다 보수적으로(더 낮게) 나옵니다.'
+      title: '상위 %는 어떻게 비교했나요',
+      body: '2025 국가데이터처 가계금융복지조사(가구 순자산 10분위)와 2025 KB골든라이프 보고서를 기준으로 비교한 값이에요. 나중에는 실제 사용자들의 설정값으로 실시간 순위를 낼 예정이에요.\n\n생활비는 가구·나이의 권장 금액과 나란히 보여 주고, 재산 순위는 집까지 포함한 전체 재산 기준이라 투자한 돈만 넣으면 실제보다 낮게 나와요.'
     }
   };
 
@@ -368,30 +374,154 @@
 
   function retireLine(c, p, months) {
     var covered = p.need <= 0;
-    if (covered) return '연금만으로 생활비가 전부 채워져요';
-    if (c.asset >= p.investTarget) return '지금 바로 은퇴 가능';
-    if (!isFinite(months) || months > MAX_MONTHS) return '60년 안에는 닿지 않아요';
-    var age = Math.floor(c.age + months / 12);
+    if (covered) return '연금만으로 한 달 생활비가 다 채워져요';
+    if (c.asset >= p.investTarget) return '지금 가진 돈으로 이미 충분해요';
+    if (!isFinite(months) || months > MAX_MONTHS) return '지금 속도로는 60년이 걸려요';
+    var age = Math.round(c.age + months / 12);
     return '만 ' + age + '세에 은퇴 가능 (약 ' + fSpan(months) + ' 후)';
   }
 
   function modeBadge(c) {
-    if (c.mode === 'div') return '배당 ' + c.divRate.toFixed(1) + '%';
-    if (c.mode === 'dep') return '예금 ' + c.depRate.toFixed(1) + '% · 30년';
-    return '4% 룰';
+    if (c.mode === 'div') return '배당 연 ' + c.divRate.toFixed(1) + '%';
+    if (c.mode === 'dep') return '이자 연 ' + c.depRate.toFixed(1) + '% · 30년';
+    return '매년 4%씩';
   }
 
   /* =========================================================
      챗봇 대화
      ========================================================= */
+  /* =========================================================
+     역산 추천값 — "목표까지 한 달에 얼마면 될까"
+     앞에서 이미 받은 값(나이·모아 둔 돈·필요한 돈·수익률·물가·퇴직금)만 쓴다.
+     기존 성장식(fFuture)을 그대로 뒤집어 풀기 때문에, 추천값을 넣으면
+     결과 화면에서 같은 나이에 목표에 닿는다.
+        A(1+r)^N + M·((1+r)^N − 1)/r = T
+        → M = (T − A(1+r)^N) · r / ((1+r)^N − 1)
+     ========================================================= */
+  function recHorizons(age) {
+    var out = [55, 60, 65, 70, 75].filter(function (a) { return a >= age + 3; });
+    if (!out.length) out = [Math.min(85, age + 3)];
+    return out.slice(0, 3);
+  }
+  function defaultRetAge(age) {
+    var hs = recHorizons(age);
+    return hs.indexOf(65) >= 0 ? 65 : hs[0];
+  }
+
+  /* c: fCfg(), p: fParams(c), retAge: 몇 살까지 모을지 → { kind, monthly(원), man(만원), ... } */
+  function fNeedMonthly(c, p, retAge) {
+    var N = Math.round((retAge - c.age) * 12);
+    var T = p.investTarget;
+    var A = Math.max(0, c.asset);
+    var r = p.monthly;
+    var rec = { retAge: retAge, N: N, target: T, total: p.target, asset: A, kind: 'ok', monthly: 0, man: 0, reachAge: null };
+    if (p.need <= 0) { rec.kind = 'covered'; return rec; }
+    if (N < 12) { rec.kind = 'short'; return rec; }
+    var g = Math.pow(1 + r, N);
+    if (T - A * g <= 0) { rec.kind = 'done'; return rec; }
+    var m = Math.abs(r) < 1e-9 ? (T - A) / N : (T - A * g) * r / (g - 1);
+    if (!isFinite(m) || m <= 0) { rec.kind = 'done'; return rec; }
+    var man = Math.ceil(m / MAN);                   /* 1만원 단위 올림 */
+    if (man > LEVER.monthly.max) {
+      rec.kind = 'capped';
+      man = LEVER.monthly.max;
+      var mm = fMonths(fCfg({ monthly: man * MAN }), p);
+      rec.reachAge = isFinite(mm) ? Math.round(c.age + mm / 12) : null;
+    }
+    rec.man = man;
+    rec.monthly = man * MAN;
+    return rec;
+  }
+
+  function needLabel(rec) {
+    return rec.kind === 'capped' ? '한 달에 넣을 수 있는 최대 금액' : '목표까지 필요한 한 달 저축액';
+  }
+  function needBig(rec) {
+    if (rec.kind === 'covered' || rec.kind === 'done') return '매달 안 넣어도 돼요';
+    if (rec.kind === 'short') return '기간이 너무 짧아요';
+    return '한 달 ' + won(rec.monthly);
+  }
+  function needBasis(c, rec) {
+    if (rec.kind === 'covered') return '연금이 한 달 생활비를 다 채워 줘서, 더 모을 필요가 없어요.';
+    if (rec.kind === 'done') {
+      return c.asset > 0
+        ? '지금 있는 ' + won(c.asset) + '만으로도 만 ' + rec.retAge + '세엔 필요한 돈을 넘어요.'
+        : '모아 둔 돈과 연금으로 이미 충분해요.';
+    }
+    if (rec.kind === 'short') return '만 ' + rec.retAge + '세까지 1년도 남지 않았어요. 다른 나이로 골라 주세요.';
+    if (rec.kind === 'capped') {
+      return '매달 ' + won(rec.monthly) + '(최대)을 넣어도 만 ' + rec.retAge + '세엔 모자라요' +
+        (rec.reachAge ? ' · 만 ' + rec.reachAge + '세쯤에 닿아요' : '') + '.';
+    }
+    var head = c.asset > 0 ? '지금 있는 ' + won(c.asset) + '에 ' : '';
+    var lump = (c.severance > 0 && c.sevMode === 'lump') ? ' (퇴직금 포함)' : '';
+    return head + '매달 ' + won(rec.monthly) + '씩 보태면 만 ' + rec.retAge + '세에 ' + wonK(rec.total) + '이 돼요.' + lump;
+  }
+  function needNote(c) {
+    return '한 해 ' + pctText(c.rate) + '%씩 늘어나고' +
+      (c.infl ? ' 물가가 2.5%씩 오르는 것까지 넣어' : '') + ' 계산했어요.';
+  }
+  function needStart(rec) {
+    if (rec.kind === 'ok' || rec.kind === 'capped') return rec.man;
+    return Math.max(0, Math.round((F.monthly || 0) / MAN));
+  }
+
+  function renderNeedDock(q) {
+    var dock = $('#f-dock');
+    if (!dock) return;
+    var lg = $('#f-log');
+    if (lg) lg.classList.add('is-short');
+    var c = fCfg();
+    var p = fParams(c);
+    var hs = recHorizons(c.age);
+    if (hs.indexOf(F.retAge) < 0) F.retAge = defaultRetAge(c.age);
+    var rec = fNeedMonthly(c, p, F.retAge);
+    var zero = rec.kind === 'covered' || rec.kind === 'done';
+    dock.hidden = false;
+    dock.innerHTML =
+      '<div class="need-horiz" role="group" aria-label="모으는 기간">' +
+        '<span class="need-horiz-lbl">언제까지</span>' +
+        hs.map(function (a) {
+          return '<button class="need-hchip' + (a === F.retAge ? ' is-on' : '') + '" type="button" data-retage="' + a + '">만 ' + a + '세</button>';
+        }).join('') +
+      '</div>' +
+      '<div class="need-card' + (zero ? ' is-done' : '') + '">' +
+        '<span class="need-lbl">' + needLabel(rec) + '</span>' +
+        '<b class="need-num">' + needBig(rec) + '</b>' +
+        '<span class="need-basis">' + needBasis(c, rec) + '</span>' +
+        '<span class="need-foot">' + needNote(c) + '</span>' +
+      '</div>' +
+      '<div class="need-acts">' +
+        '<button class="need-go" type="button" data-need="use">' +
+          (zero ? '안 넣을게요' : '이 금액으로 할게요') +
+        '</button>' +
+        '<button class="need-alt" type="button" data-need="manual">직접 입력</button>' +
+        (zero || rec.kind === 'short' ? '' : '<button class="need-alt" type="button" data-need="unsure">모르겠어요</button>') +
+      '</div>' +
+      '<div class="need-manual" id="f-need-manual"' + (NEED.manual ? '' : ' hidden') + '>' +
+        '<div class="chat-form-row">' +
+          '<div class="numfield chat-num">' +
+            '<input class="num" id="f-chat-num" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" value="' + fMan(needStart(rec)) + '" aria-label="매달 넣을 돈, 만원 단위" />' +
+            '<span class="num-unit">만원</span>' +
+          '</div>' +
+          '<button class="chat-send" id="f-chat-send" type="button">확인</button>' +
+        '</div>' +
+        '<p class="chat-hint" id="f-chat-hint" hidden></p>' +
+      '</div>' +
+      (q.gloss ? '<p class="chat-gloss">' + q.gloss + '</p>' : '');
+    chatProgress();
+  }
+
   var CONV = [];
   var CUR = null;
+  var PATH = 'full';                        /* 'full' 전체 질문 · 'quick' 3개만 */
+  var NEED = { manual: false };
 
   var QS = [
     {
       id: 'hh', kind: 'chips',
       say: function () {
-        return '안녕하세요! <b>30초</b>면 끝나는 은퇴 설계예요 😊<br>먼저 <b>누구와 살게 될지</b> 알려주세요. 가구에 따라 권장 생활비가 달라져요.';
+        return '먼저 <b>누구와 살게 될지</b> 알려 주세요.<br>혼자인지 둘인지에 따라 한 달 생활비가 달라져요.';
       },
       chips: [
         { v: 'single', l: '1인 가구' },
@@ -404,37 +534,38 @@
       val: function () { return F.hh; }
     },
     {
-      id: 'age', kind: 'num', unit: '세', min: 20, max: 75,
-      say: function () { return '지금 <b>만 나이</b>를 알려주세요. 은퇴까지 남은 시간을 계산할게요.'; },
+      id: 'age', kind: 'num', unit: '세', min: 20, max: 75, core: true,
+      say: function () { return '지금 <b>나이</b>를 알려 주세요.<br>은퇴까지 얼마나 남았는지 계산할게요.'; },
       quick: [{ l: '35세', v: 35 }, { l: '40세', v: 40 }, { l: '45세', v: 45 }, { l: '50세', v: 50 }],
       apply: function (v) { F.age = v; },
       echo: function (v) { return '만 ' + v + '세'; },
       val: function () { return F.age; }
     },
     {
-      id: 'living', kind: 'num', unit: '만원', min: 50, max: 3000,
+      id: 'living', kind: 'num', unit: '만원', min: 50, max: 3000, core: true,
       say: function () {
         var r = recFor(F.hh, F.age);
-        return hhOf(F.hh).name + ' 기준 권장 생활비는 <b>최소 ' + won(r.min * MAN) + ' · 적정 ' + won(r.proper * MAN) + '</b>이에요.<br>은퇴 후 한 달에 얼마면 충분할까요? <i>오늘 물가 기준</i>';
+        return hhOf(F.hh).name + ' 기준으로 한 달 <b>최소 ' + won(r.min * MAN) + ' · 넉넉하게 ' + won(r.proper * MAN) + '</b>이면 된다고 조사됐어요.<br>은퇴하면 한 달에 얼마면 충분할까요? <i>지금 물가 기준</i>';
       },
       quick: function () {
         var r = recFor(F.hh, F.age);
-        return [{ l: '최소 ' + won(r.min * MAN), v: r.min }, { l: '적정 ' + won(r.proper * MAN), v: r.proper }];
+        return [{ l: '최소 ' + won(r.min * MAN), v: r.min }, { l: '넉넉하게 ' + won(r.proper * MAN), v: r.proper }];
       },
       apply: function (v) { F.living = v * MAN; },
-      echo: function (v) { return '월 ' + won(v * MAN); },
+      echo: function (v) { return '한 달 ' + won(v * MAN); },
       val: function () { return F.living / MAN; }
     },
     {
       id: 'mode', kind: 'chips',
       say: function () {
-        return '그 생활비를 <b>어떤 방식으로 꺼내 쓸지</b> 골라 주세요.<br>방식에 따라 필요한 자산이 크게 달라져요.';
+        return '그 생활비를 <b>어떤 방법으로 꺼내 쓸지</b> 골라 주세요.<br>방법에 따라 필요한 돈이 크게 달라져요.';
       },
       chips: [
-        { v: 'div', l: '배당금형', s: '원금 유지' },
-        { v: 'rule4', l: '4% 인출 룰', s: '혼합형' },
-        { v: 'dep', l: '예금형', s: '30년 소진' }
+        { v: 'div', l: '배당 받아 쓰기', s: '원금은 그대로' },
+        { v: 'rule4', l: '4%씩 꺼내 쓰기', s: '가장 흔해요' },
+        { v: 'dep', l: '30년에 나눠 쓰기', s: '필요한 돈 최소' }
       ],
+      gloss: '4%씩 꺼내 쓰기 = 모은 돈의 4%씩, 1년에 한 번 꺼내 쓰는 방식이에요',
       apply: function (v) { F.mode = v; },
       echo: function (v) { return MODES[v].name; },
       val: function () { return F.mode; }
@@ -442,58 +573,51 @@
     {
       id: 'divRate', kind: 'num', unit: '%', dec: true, min: 2, max: 10,
       when: function () { return F.mode === 'div'; },
-      say: function () { return '<b>배당수익률</b>은 연 몇 %로 볼까요? 배당주·배당 ETF는 보통 3~5%를 많이 써요.'; },
+      say: function () { return '<b>배당</b>은 한 해에 몇 % 받을 수 있을까요?<br>배당을 주는 주식이나 ETF는 보통 3~5%를 줘요.'; },
       quick: [{ l: '3%', v: 3 }, { l: '4%', v: 4 }, { l: '5%', v: 5 }, { l: '6%', v: 6 }],
       apply: function (v) { F.divRate = v; },
-      echo: function (v) { return '연 ' + v + '%'; },
+      echo: function (v) { return '한 해 ' + v + '%'; },
       val: function () { return F.divRate; }
     },
     {
       id: 'depRate', kind: 'num', unit: '%', dec: true, min: 0.5, max: 7,
       when: function () { return F.mode === 'dep'; },
-      say: function () { return '<b>예금 이자율</b>은 연 몇 %로 볼까요? 30년 동안 원금과 이자를 함께 꺼내 쓰는 계산이에요.'; },
+      say: function () { return '<b>예금 이자</b>는 한 해 몇 %로 볼까요?<br>요즘 예금은 3% 안팎이에요.'; },
       quick: [{ l: '2%', v: 2 }, { l: '3%', v: 3 }, { l: '4%', v: 4 }, { l: '5%', v: 5 }],
       apply: function (v) { F.depRate = v; },
-      echo: function (v) { return '연 ' + v + '%'; },
+      echo: function (v) { return '한 해 ' + v + '%'; },
       val: function () { return F.depRate; }
     },
     {
-      id: 'asset', kind: 'num', unit: '만원', min: 0, max: 1000000,
-      say: function () { return '지금 <b>투자하고 있는 자산</b>은 얼마인가요?<br>예적금·주식·ETF를 모두 합쳐서요.'; },
+      id: 'asset', kind: 'num', unit: '만원', min: 0, max: 1000000, core: true,
+      say: function () { return '지금 <b>모아 둔 돈</b>은 얼마인가요?<br>예적금·주식·ETF를 다 합쳐서요.'; },
       quick: [{ l: '아직 없어요', v: 0 }, { l: '1,000만', v: 1000 }, { l: '5,000만', v: 5000 }, { l: '1억', v: 10000 }],
       apply: function (v) { F.asset = v * MAN; },
       echo: function (v) { return v > 0 ? won(v * MAN) : '아직 없어요'; },
       val: function () { return F.asset / MAN; }
     },
     {
-      id: 'monthly', kind: 'num', unit: '만원', min: 0, max: 5000,
-      say: function () { return '앞으로 <b>매달</b> 얼마씩 더 넣을 수 있을까요?<br>지금 안 넣어도 괜찮아요, 나중에 바꿀 수 있어요.'; },
-      quick: [{ l: '0원', v: 0 }, { l: '30만', v: 30 }, { l: '50만', v: 50 }, { l: '100만', v: 100 }],
-      apply: function (v) { F.monthly = v * MAN; },
-      echo: function (v) { return v > 0 ? '월 ' + won(v * MAN) : '지금은 어려워요'; },
-      val: function () { return F.monthly / MAN; }
-    },
-    {
       id: 'rate', kind: 'chips',
-      say: function () { return '기대 수익률은 어느 정도로 볼까요?<br>물가를 뺀 <b>실질</b> 기준으로 계산할게요.'; },
+      say: function () { return '한 해에 <b>돈이 얼마나 늘어날지</b> 정해 볼까요?<br>예적금만 하면 3% 안팎, 주식을 섞으면 7% 안팎을 기대해요.'; },
       chips: [
-        { v: 4, l: '보수적', s: '연 4%' },
-        { v: 7, l: '중립', s: '연 7%' },
-        { v: 10, l: '적극', s: '연 10%' }
+        { v: 4, l: '안전하게', s: '연 4% · 예적금 위주' },
+        { v: 7, l: '균형', s: '연 7% · 주식 섞음' },
+        { v: 10, l: '적극', s: '연 10% · 주식 위주' }
       ],
+      gloss: '많이 오를수록 좋지만, 그만큼 오르내림도 커져요',
       apply: function (v) { F.rate = v; },
-      echo: function (v) { return '연 ' + v + '%'; },
+      echo: function (v) { return '한 해 ' + v + '%'; },
       val: function () { return F.rate; }
     },
     {
       id: 'infl', kind: 'chips',
-      say: function () { return '물가 상승(<b>연 2.5%</b>)도 반영할까요?<br>반영하면 지금 가치로 계산되고, 빼면 명목 숫자 그대로예요.'; },
+      say: function () { return '물가가 오르는 것도 <b>생각할까요?</b><br>해마다 물가가 2.5% 오르면, 은퇴할 때 같은 생활비에 돈이 더 들어요.'; },
       chips: [
-        { v: true, l: '물가 반영', s: '실질 기준' },
-        { v: false, l: '물가 무시', s: '명목 기준' }
+        { v: true, l: '물가 오르는 것도 넣기', s: '오늘 돈 가치로 보여줘요' },
+        { v: false, l: '물가 빼고 보기', s: '숫자 그대로 볼게요' }
       ],
       apply: function (v) { F.infl = v; },
-      echo: function (v) { return v ? '물가 반영할게요' : '명목으로 볼게요'; },
+      echo: function (v) { return v ? '물가 오르는 것도 넣을게요' : '물가는 빼고 볼게요'; },
       val: function () { return F.infl; }
     },
     {
@@ -508,38 +632,38 @@
     {
       id: 'sevMode', kind: 'chips',
       when: function () { return F.severance > 0; },
-      say: function () { return '퇴직금은 <b>어떻게 받을</b> 예정인가요?<br>일시금이면 은퇴하는 순간 자산에 더해져요.'; },
+      say: function () { return '퇴직금은 <b>어떻게 받을</b> 예정인가요?<br>한꺼번에 받으면 은퇴할 때 돈이 확 늘어나요.'; },
       chips: [
-        { v: 'lump', l: '은퇴 시 일시금', s: '목표에서 차감' },
-        { v: 'monthly', l: '월 연금', s: '20년 분할' }
+        { v: 'lump', l: '은퇴할 때 한꺼번에', s: '그때 돈에 더해져요' },
+        { v: 'monthly', l: '매달 나눠서 (20년)', s: '연금처럼 받아요' }
       ],
       apply: function (v) { F.sevMode = v; },
-      echo: function (v) { return v === 'lump' ? '은퇴할 때 일시금으로' : '매달 연금처럼 (20년)'; },
+      echo: function (v) { return v === 'lump' ? '은퇴할 때 한꺼번에' : '매달 나눠서 (20년)'; },
       val: function () { return F.sevMode; }
     },
     {
       id: 'pension', kind: 'num', unit: '만원', min: 0, max: 1500,
-      say: function () { return '국민연금·개인연금은 <b>한 달에 얼마</b> 나올까요?<br>모르면 150만원으로 시작해 보세요.'; },
+      say: function () { return '<b>국민연금·개인연금</b>은 한 달에 얼마 나올까요?<br>모르면 150만원으로 시작해 보세요.'; },
       quick: [{ l: '0원', v: 0 }, { l: '100만', v: 100 }, { l: '150만', v: 150 }, { l: '200만', v: 200 }],
       apply: function (v) { F.pension = v * MAN; },
-      echo: function (v) { return v > 0 ? '월 ' + won(v * MAN) : '아직 없어요'; },
+      echo: function (v) { return v > 0 ? '한 달 ' + won(v * MAN) : '아직 없어요'; },
       val: function () { return F.pension / MAN; }
     },
     {
       id: 'housingOn', kind: 'chips',
-      say: function () { return '🏠 마지막이에요. <b>주택연금</b>도 활용해 볼까요?<br>집을 담보로 평생 매달 연금을 받는 제도예요.'; },
+      say: function () { return '🏠 마지막이에요. <b>주택연금</b>도 써 볼까요?<br>집을 맡기고 평생 매달 연금을 받는 제도예요.'; },
       chips: [
-        { v: true, l: '활용할게요', s: '집 시세로 계산' },
-        { v: false, l: '안 할게요', s: '지금은 건너뛰기' }
+        { v: true, l: '써 볼게요', s: '집값으로 계산' },
+        { v: false, l: '안 쓸게요', s: '지금은 건너뛰기' }
       ],
       apply: function (v) { F.housingOn = v; },
-      echo: function (v) { return v ? '주택연금도 넣을게요' : '주택연금은 빼주세요'; },
+      echo: function (v) { return v ? '주택연금도 쓸게요' : '주택연금은 안 쓸게요'; },
       val: function () { return F.housingOn; }
     },
     {
       id: 'housePrice', kind: 'num', unit: '만원', min: 0, max: 200000,
       when: function () { return F.housingOn; },
-      say: function () { return '집 시세는 얼마 정도예요?<br><i>부부 합산 공시가격 12억 이하</i>면 가입할 수 있어요.'; },
+      say: function () { return '집값은 얼마 정도예요?<br><i>공시가격(정부가 매긴 집값) 12억 이하면 가입할 수 있어요.</i>'; },
       quick: [{ l: '3억', v: 30000 }, { l: '5억', v: 50000 }, { l: '7억', v: 70000 }, { l: '9억', v: 90000 }, { l: '12억', v: 120000 }],
       apply: function (v) { F.housePrice = v * MAN; },
       echo: function (v) { return won(v * MAN) + (v === 0 ? ' (없어요)' : ''); },
@@ -548,21 +672,34 @@
     {
       id: 'houseAge', kind: 'num', unit: '세', min: 55, max: 80,
       when: function () { return F.housingOn; },
-      say: function () { return '주택연금은 <b>만 55세부터</b> 받을 수 있어요.<br>몇 세부터 받을까요?'; },
+      say: function () { return '주택연금은 <b>만 55세부터</b> 받을 수 있어요.<br>몇 살부터 받을까요?'; },
       quick: [{ l: '55세', v: 55 }, { l: '60세', v: 60 }, { l: '65세', v: 65 }, { l: '70세', v: 70 }],
       apply: function (v) { F.houseAge = v; },
       after: function (v) {
         var amt = HF.monthly(F.housePrice, v) * 1000;
-        return '집 ' + won(F.housePrice) + ' · 만 ' + v + '세면 <b>월 ' + won(amt) + '</b> 정도 받을 수 있어요.' +
-          '<br><i>HF ' + HF.asOf + ' 고시 예시표 · 종신지급·정액형 · 부부 중 연소자 기준</i>';
+        return '집 ' + won(F.housePrice) + ' · 만 ' + v + '세면 <b>한 달 ' + won(amt) + '</b> 정도 받을 수 있어요.' +
+          '<br><i>HF ' + HF.asOf + ' 공식 예시표 · 종신지급·정액형 · 부부 중 연소자 기준</i>';
       },
       echo: function (v) { return '만 ' + v + '세부터'; },
       val: function () { return F.houseAge; }
+    },
+    {
+      id: 'monthly', kind: 'need', unit: '만원', min: 0, max: 5000,
+      say: function () {
+        return '여기서 제일 많이 막히는 부분이에요 😅<br>목표까지 <b>한 달에 얼마면 되는지</b> 제가 먼저 계산해 봤어요.';
+      },
+      apply: function (v) { F.monthly = v * MAN; },
+      echo: function (v) { return v > 0 ? '매달 ' + won(v * MAN) : '매달 안 넣을게요'; },
+      val: function () { return F.monthly / MAN; }
     }
   ];
 
   function flow() {
-    return QS.filter(function (q) { return !q.when || q.when(); });
+    return QS.filter(function (q) {
+      if (q.when && !q.when()) return false;
+      if (PATH === 'quick' && !q.core) return false;
+      return true;
+    });
   }
   function qById(id) {
     return QS.filter(function (q) { return q.id === id; })[0];
@@ -578,7 +715,10 @@
   function chatProgress() {
     var el = $('#f-chat-progress');
     if (!el) return;
-    if (!CUR) { el.textContent = '완료'; return; }
+    if (!CUR) {
+      el.textContent = CONV.some(function (m) { return m.who === 'me'; }) ? '완료' : '시작';
+      return;
+    }
     var fl = flow();
     var pos = 0;
     for (var i = 0; i < fl.length; i++) { if (fl[i].id === CUR.id) pos = i; }
@@ -588,9 +728,7 @@
   function renderLog() {
     var log = $('#f-log');
     if (!log) return;
-    var intro = CONV.some(function (m) { return m.who === 'me'; }) ? ''
-      : '<div class="chat-intro">⏳ <b>은퇴까지 얼마나 남았는지</b><br>몇 가지만 여쭤보고 바로 계산해 드릴게요</div>';
-    log.innerHTML = intro + CONV.map(function (m) {
+    log.innerHTML = CONV.map(function (m) {
       if (m.who === 'ai') {
         return '<div class="msg ai"><span class="msg-ava" aria-hidden="true">🧙</span>' +
           '<div class="bubble">' + m.html + '</div></div>';
@@ -611,6 +749,8 @@
   function renderDock(q) {
     var dock = $('#f-dock');
     if (!dock) return;
+    var lg0 = $('#f-log');
+    if (lg0) lg0.classList.remove('is-short');
     if (!q) {
       dock.innerHTML = '';
       dock.hidden = true;
@@ -618,13 +758,14 @@
       return;
     }
     dock.hidden = false;
+    if (q.kind === 'need') { renderNeedDock(q); return; }
     if (q.kind === 'chips') {
       var cur = q.val ? q.val() : null;
       dock.innerHTML = '<div class="chat-chips">' + q.chips.map(function (c, i) {
         var on = cur !== null && String(cur) === String(c.v);
         return '<button class="chat-chip' + (on ? ' is-on' : '') + '" type="button" data-ci="' + i + '">' +
           '<b>' + c.l + '</b>' + (c.s ? '<em>' + c.s + '</em>' : '') + '</button>';
-      }).join('') + '</div>';
+      }).join('') + '</div>' + (q.gloss ? '<p class="chat-gloss">' + q.gloss + '</p>' : '');
     } else {
       var def = q.val ? q.val() : q.def;
       var quick = typeof q.quick === 'function' ? q.quick() : (q.quick || []);
@@ -641,7 +782,8 @@
           (quick.length ? '<div class="chat-quick">' + quick.map(function (k) {
             return '<button class="qchip" type="button" data-num="' + k.v + '">' + k.l + '</button>';
           }).join('') + '</div>' : '') +
-        '</div>';
+        '</div>' +
+        (q.gloss ? '<p class="chat-gloss">' + q.gloss + '</p>' : '');
     }
     chatProgress();
   }
@@ -653,16 +795,34 @@
     renderDock(q);
   }
 
+  function applyQuickDefaults() {
+    F.mode = 'rule4';
+    F.rate = 7;
+    F.infl = true;
+    F.pension = 150 * MAN;
+    F.severance = 0;
+    F.sevMode = 'lump';
+    F.housingOn = false;
+    F.retAge = defaultRetAge(F.age);
+    var rec = fNeedMonthly(fCfg(), fParams(fCfg()), F.retAge);
+    F.monthly = (rec.kind === 'ok' || rec.kind === 'capped') ? rec.monthly : 0;
+    return rec;
+  }
+
   function chatDone() {
+    if (PATH === 'quick') applyQuickDefaults();
     var c = fCfg();
     var p = fParams(c);
     var months = fMonths(c, p);
+    var quickNote = PATH === 'quick'
+      ? '<span class="bub-row"><i>질문은 3개만 받았어요. 나머지는 기본값(매년 4%씩 꺼내 쓰기 · 한 해 7% · 물가 반영 · 연금 150만원)으로 채우고, 매달 넣을 돈은 목표에 맞춰 ' +
+        (F.monthly > 0 ? won(F.monthly) : '0원') + '으로 잡았어요.<br>결과 화면 ‘조건 바꿔 보기’에서 다 바꿀 수 있어요.</i></span>'
+      : '';
     CONV.push({
       who: 'ai',
-      html: '<b>다 됐어요! 🎉</b><br>입력한 조건으로 계산해 봤어요.' +
-        '<span class="bub-row">필요 목표 자산 <b>' + wonK(p.target) + '</b></span>' +
-        '<span class="bub-row">' + retireLine(c, p, months) + '</span>' +
-        '<button class="bubble-cta" id="f-see-result" type="button">내 은퇴 설계 결과 보기 →</button>'
+      html: '<b>다 됐어요! 🎉</b><br>은퇴할 때 필요한 돈은 <b>' + wonK(p.target) + '</b>이에요.' +
+        '<span class="bub-row">' + retireLine(c, p, months) + '</span>' + quickNote +
+        '<button class="bubble-cta" id="f-see-result" type="button">내 결과 보기 →</button>'
     });
     CUR = null;
     renderLog();
@@ -671,6 +831,8 @@
 
   function answerQ(q, val) {
     if (!q) return;
+    var unsure = !!q._unsure;
+    q._unsure = false;
     q.apply(val);
     CONV.push({ who: 'me', qid: q.id, text: q.echo ? q.echo(val) : String(val) });
     renderLog();
@@ -680,6 +842,13 @@
         CONV.push({ who: 'ai', html: extra });
         renderLog();
       }
+    }
+    if (unsure) {
+      CONV.push({
+        who: 'ai',
+        html: '제가 계산한 값으로 시작해 볼게요.<br><i>결과 화면 ‘조건 바꿔 보기’에서 언제든 바꿀 수 있어요.</i>'
+      });
+      renderLog();
     }
     var nq = nextQ(q.id);
     if (nq) chatAsk(nq);
@@ -702,7 +871,7 @@
 
   function chatCommit() {
     var q = CUR;
-    if (!q || q.kind !== 'num') return;
+    if (!q || (q.kind !== 'num' && q.kind !== 'need')) return;
     var el = $('#f-chat-num');
     if (!el) return;
     var raw = el.value.replace(/,/g, '');
@@ -718,11 +887,33 @@
     answerQ(q, v);
   }
 
+  var INTRO_HTML =
+    '안녕하세요! 은퇴 준비, 어디서부터 해야 할지 막막하셨죠? 😊<br>' +
+    '여기서는 <b>은퇴하면 한 달에 얼마가 필요한지</b>, 그리고 <b>그 돈을 언제까지 어떻게 모으면 되는지</b>를 같이 계산해요.<br>' +
+    '<i>숫자는 대충 골라도 됩니다. 나중에 얼마든지 바꿀 수 있어요.</i>';
+
+  function renderIntroDock() {
+    var dock = $('#f-dock');
+    if (!dock) return;
+    var lg1 = $('#f-log');
+    if (lg1) lg1.classList.remove('is-short');
+    dock.hidden = false;
+    dock.innerHTML =
+      '<div class="intro-acts">' +
+        '<button class="chat-chip intro-chip" type="button" data-path="full"><b>차근차근 답할게요</b><em>1분이면 끝나요</em></button>' +
+        '<button class="chat-chip intro-chip" type="button" data-path="quick"><b>빠른 길</b><em>3개만 물어봐요</em></button>' +
+      '</div>';
+    chatProgress();
+  }
+
   function chatStart() {
     CONV = [];
     CUR = null;
-    var first = flow()[0];
-    chatAsk(first);
+    PATH = 'full';
+    NEED.manual = false;
+    CONV.push({ who: 'ai', html: INTRO_HTML });
+    renderLog();
+    renderIntroDock();
   }
 
   /* =========================================================
@@ -853,8 +1044,8 @@
     var segs = [
       { label: '국민·개인연금', v: p.pensionBase, color: '#3182F6' },
       { label: '주택연금', v: p.housingMonthly, color: '#00C2A8' },
-      { label: '퇴직연금', v: p.sevMonthly, color: '#7C5CFF' },
-      { label: '투자 인출', v: p.need, color: '#FFB020' }
+      { label: '퇴직금', v: p.sevMonthly, color: '#7C5CFF' },
+      { label: '모아 둔 돈', v: p.need, color: '#FFB020' }
     ].filter(function (s) { return s.v > 0; });
     if (!segs.length) segs = [{ label: '생활비', v: total, color: '#E5E8EB' }];
     $('#f-cover-bar').innerHTML = segs.map(function (s) {
@@ -885,52 +1076,52 @@
     var pct = p.investTarget > 0 ? (c.asset / p.investTarget) * 100 : 100;
     $('#f-progress').style.width = clamp(pct, 0, 100).toFixed(2) + '%';
     $('#f-progress-lbl').innerHTML = covered
-      ? '<b>연금으로 충족</b>'
+      ? '<b>연금으로 충분</b>'
       : pct >= 100
-        ? '<b>목표 초과 달성</b>'
-        : '현재 <b>' + (pct >= 10 || pct === 0 ? Math.round(pct) : pct.toFixed(1)) + '%</b> 도달';
+        ? '<b>필요한 돈을 다 모았어요</b>'
+        : '지금 <b>' + (pct >= 10 || pct === 0 ? Math.round(pct) : pct.toFixed(1)) + '%</b> 모았어요';
     $('#f-remain-lbl').textContent = covered
-      ? '연금으로 전액 충당'
-      : done ? '목표 달성 상태' : wonK(p.investTarget - c.asset) + ' 남음';
+      ? '더 모을 필요 없어요'
+      : done ? '이미 다 모았어요' : wonK(p.investTarget - c.asset) + ' 남았어요';
 
     /* 연금·퇴직금 반영 배지 */
     var badge = $('#f-pension-badge');
     badge.className = 'fh-badge' + (covered ? ' is-covered' : '');
     if (covered) {
-      badge.innerHTML = '<b>연금만으로 생활비 충족! 🎉</b>' +
-        '<span>연금 월 ' + won(p.pension) + ' ≥ 생활비 ' + won(c.living) + ' · 투자 자산은 여유분이에요</span>';
+      badge.innerHTML = '<b>연금만으로 생활비가 충분해요! 🎉</b>' +
+        '<span>한 달 연금 ' + won(p.pension) + ' ≥ 생활비 ' + won(c.living) + ' · 모아 둔 돈은 여유분이에요</span>';
     } else if (p.pension > 0) {
       var parts = [];
       if (p.pensionBase > 0) parts.push('연금 ' + won(p.pensionBase));
       if (p.housingMonthly > 0) parts.push('주택연금 ' + won(p.housingMonthly));
-      if (p.sevMonthly > 0) parts.push('퇴직연금 ' + won(p.sevMonthly));
+      if (p.sevMonthly > 0) parts.push('퇴직금 ' + won(p.sevMonthly));
       badge.innerHTML = '<b>생활비의 ' + pctText(coverPct) + '%를 연금이 채워요</b>' +
-        '<span>생활비 ' + won(c.living) + ' − (' + parts.join(' + ') + ') = 월 ' + won(p.need) + ' 부족</span>';
+        '<span>한 달 생활비 ' + won(c.living) + ' − (' + parts.join(' + ') + ') = ' + won(p.need) + ' 부족</span>';
     } else {
-      badge.innerHTML = '<b>연금을 넣으면 목표가 줄어요</b>' +
+      badge.innerHTML = '<b>연금을 넣으면 필요한 돈이 줄어요</b>' +
         '<span>국민·개인연금·퇴직금·주택연금을 넣어 보세요</span>';
     }
 
     fCover(c, p);
 
     /* 목표 금액이 어떤 조건에서 나온 숫자인지 */
-    $('#f-hero-ctx').textContent = hhOf(c.hh).name + ' · 만 ' + c.age + '세 · 월 생활비 ' + won(c.living) +
+    $('#f-hero-ctx').textContent = hhOf(c.hh).name + ' · 만 ' + c.age + '세 · 한 달 생활비 ' + won(c.living) +
       ' · ' + modeOf(c.mode).name;
 
     var nominalNote = (c.infl && reach && months > 0)
-      ? ' · 은퇴 무렵 명목 ' + wonK(p.target * Math.pow(1 + INFL, months / 12))
+      ? ' · 은퇴할 때 실제 금액 ' + wonK(p.target * Math.pow(1 + INFL, months / 12))
       : '';
     var tsub = $('#f-target-sub');
     if (covered) {
-      tsub.textContent = '연금이 생활비를 다 채워서 투자 목표가 0원이에요';
+      tsub.textContent = '연금이 생활비를 다 채워 줘서 필요한 돈이 0원이에요';
     } else if (p.lump > 0) {
-      tsub.textContent = '퇴직금 ' + wonK(p.lump) + ' 빼면 투자로 ' + wonK(p.investTarget) + nominalNote;
+      tsub.textContent = '퇴직금 ' + wonK(p.lump) + '을 빼면 ' + wonK(p.investTarget) + '을 모으면 돼요' + nominalNote;
     } else if (c.infl && reach && months > 0) {
-      tsub.textContent = '은퇴 무렵 명목 약 ' + wonK(p.target * Math.pow(1 + INFL, months / 12)) + ' · 오늘 가치 기준';
+      tsub.textContent = '은퇴할 때 실제 금액은 약 ' + wonK(p.target * Math.pow(1 + INFL, months / 12)) + ' (물가 반영 전) · 오늘 돈 기준';
     } else if (c.infl) {
-      tsub.textContent = '물가 연 2.5%를 뺀 실질 수익률로 계산 · 오늘 가치';
+      tsub.textContent = '물가가 오르는 것을 빼고, 오늘 돈 가치로 계산했어요';
     } else {
-      tsub.textContent = '물가를 빼고 오늘 금액 그대로';
+      tsub.textContent = '물가를 빼지 않은 숫자 그대로예요';
     }
 
     /* 예상 달성 기간 */
@@ -939,20 +1130,20 @@
     per.className = 'fh-period';
     if (covered) {
       per.classList.add('is-done');
-      per.textContent = '연금만으로 충족 🎉';
-      perSub.textContent = '은퇴 후 생활비를 연금이 전부 채워요 · 이미 자유예요';
+      per.textContent = '연금만으로 충분 🎉';
+      perSub.textContent = '은퇴 후 생활비를 연금이 다 채워요 · 이미 준비됐어요';
     } else if (done) {
       per.classList.add('is-done');
-      per.textContent = '이미 달성';
-      perSub.textContent = '현재 자산과 퇴직금으로 목표 ' + wonK(p.target) + '을 넘었어요';
+      per.textContent = '이미 다 모았어요';
+      perSub.textContent = '지금 가진 돈과 퇴직금으로 필요한 ' + wonK(p.target) + '을 넘었어요';
     } else if (!reach) {
       per.classList.add('is-warn');
-      per.textContent = months === Infinity ? '저축만으로는 닿지 않아요' : '60년 안에는 어려워요';
-      perSub.textContent = '매달 투자금을 늘리거나 목표 생활비를 낮춰 보세요';
+      per.textContent = months === Infinity ? '지금 속도로는 닿지 않아요' : '60년이 걸려요';
+      perSub.textContent = '매달 넣는 돈을 늘리거나, 필요한 돈을 낮춰 보세요';
     } else {
       per.textContent = '약 ' + fSpan(months) + ' 후';
-      perSub.textContent = (BASE_YEAR + Math.round(months / 12)) + '년경 · ' +
-        (c.infl ? '실질' : '명목') + ' 연 ' + (p.annual * 100).toFixed(1) + '% 가정';
+      perSub.textContent = (BASE_YEAR + Math.round(months / 12)) + '년경 · 한 해 ' +
+        (p.annual * 100).toFixed(1) + '%씩 늘어난다고 보고 계산';
     }
 
     /* 은퇴 나이 */
@@ -962,15 +1153,15 @@
     bridge.hidden = true;
     if (covered) {
       ret.classList.add('is-done');
-      ret.textContent = '연금이 생활비를 100% 채워요';
+      ret.textContent = '연금이 생활비를 다 채워 줘요';
     } else if (done) {
       ret.classList.add('is-done');
-      ret.textContent = '지금 바로 은퇴 가능';
+      ret.textContent = '지금 당장 은퇴해도 돼요';
     } else if (!reach) {
       ret.classList.add('is-warn');
       ret.textContent = '60년 안에 은퇴는 어려워요';
     } else {
-      var retAge = Math.floor(c.age + months / 12);
+      var retAge = Math.round(c.age + months / 12);
       if (retAge > 85) {
         ret.classList.add('is-warn');
         ret.textContent = '만 ' + retAge + '세에야 은퇴 — 너무 늦어요';
@@ -984,23 +1175,52 @@
       }
     }
 
+    fEasy(c, p, months, reach, done, covered);
     fChart(c, p, months, reach && !done);
     fRank(c, p);
     fWhatIf(c, p, months, reach && !done);
+  }
+
+  /* ---------------- 쉬운 해설 ---------------- */
+  function fEasy(c, p, months, reach, done, covered) {
+    var el = $('#f-easy');
+    if (!el) return;
+    var retAge = Math.round(c.age + months / 12);
+    var one, two = '';
+    if (covered) {
+      one = '연금으로 매달 ' + won(p.pension) + '이 나오니, 은퇴 후 생활비는 걱정하지 않아도 돼요.';
+      two = '모아 둔 돈은 비상금처럼 남겨 두면 돼요.';
+    } else if (done) {
+      one = '지금 있는 ' + won(c.asset) + '만으로 이미 필요한 ' + wonK(p.target) + '을 넘었어요.';
+      two = '매달 더 넣지 않아도 되고, 은퇴 시기를 앞당겨 볼 수 있어요.';
+    } else if (reach) {
+      if (c.monthly > 0) {
+        one = '지금부터 매달 ' + won(c.monthly) + '씩 ' + fSpan(months) + ' 넣으면, 만 ' + retAge + '세에 ' + wonK(p.target) + '이 돼요.';
+      } else {
+        one = '지금 있는 ' + won(c.asset) + '을 그대로 두면 ' + fSpan(months) + ' 뒤(만 ' + retAge + '세)에 ' + wonK(p.target) + '이 돼요.';
+      }
+      if (p.pension > 0) {
+        two = '그때부터는 연금 ' + won(p.pension) + '에 모아 둔 돈을 조금씩 보태서 생활하면 돼요.';
+      }
+    } else {
+      one = '지금 속도로는 ' + fSpan(MAX_MONTHS) + '이 걸려서 그 안에 목표에 닿기 어려워요.';
+      two = '매달 넣는 돈을 늘리거나, 필요한 돈을 낮춰 보세요.';
+    }
+    el.innerHTML = '<b>' + one + '</b>' + (two ? '<span>' + two + '</span>' : '');
   }
 
   /* ---------------- 한국인 노후 비교 ---------------- */
   function fLivingVerdict(living, kb, hhName) {
     var who = hhName ? hhName + ' ' : '';
     var dProper = living - kb.proper;
-    if (dProper > 0) return who + '적정생활비(월 ' + won(kb.proper * MAN) + ')보다 월 <b>' + won(dProper * MAN) + '</b> 높아요';
+    if (dProper > 0) return who + '권장 금액(한 달 ' + won(kb.proper * MAN) + ')보다 <b>' + won(dProper * MAN) + '</b> 넉넉하게 잡았어요';
     if (dProper < 0) {
       var dMin = living - kb.min;
-      if (dMin > 0) return '적정생활비보다 월 <b>' + won(-dProper * MAN) + '</b> 낮고, 최소생활비보다 <b>' + won(dMin * MAN) + '</b> 높아요';
-      if (dMin === 0) return '최소생활비와 <b>같아요</b>';
-      return who + '최소생활비(월 ' + won(kb.min * MAN) + ')보다 월 <b>' + won(-dMin * MAN) + '</b> 낮아요';
+      if (dMin > 0) return '권장 금액보다 <b>' + won(-dProper * MAN) + '</b> 적고, 최소 금액보다 <b>' + won(dMin * MAN) + '</b> 많아요';
+      if (dMin === 0) return '최소 금액과 <b>같아요</b>';
+      return who + '최소 금액(한 달 ' + won(kb.min * MAN) + ')보다 <b>' + won(-dMin * MAN) + '</b> 적게 잡았어요';
     }
-    return who + '적정생활비와 <b>같아요</b>';
+    return who + '권장 금액과 <b>같아요</b>';
   }
 
   function fRank(c, p) {
@@ -1012,8 +1232,8 @@
     var rows = [
       { name: '내 연금', v: pen, kind: 'pen' },
       { name: '최소 생활비', v: rec.min },
-      { name: '적정 생활비', v: rec.proper },
-      { name: '내 목표', v: living, mine: true }
+      { name: '넉넉한 생활비', v: rec.proper },
+      { name: '내가 잡은 생활비', v: living, mine: true }
     ];
     var scale = Math.max(living, rec.proper, rec.min, pen, 1) * 1.08;
     var bars = rows.map(function (r) {
@@ -1035,11 +1255,11 @@
 
     var note;
     if (covered) {
-      note = '연금이 생활비를 모두 채워 투자 목표가 0원이에요 · 지금 자산 순위만 표시해요';
+      note = '연금이 생활비를 다 채워 줘서 필요한 돈이 0원이에요 · 지금 가진 돈 순위만 보여 드려요';
     } else if (now.capped || goal.capped) {
       note = '11억 20만원 이상은 <b>상위 10% 이내</b> · ' + RANK_BENCHMARK.topNote;
     } else {
-      note = '가구 순자산(부동산 포함) 기준이라 투자 자산만 넣으면 보수적으로 나와요';
+      note = '집까지 포함한 전체 재산 기준이라, 투자한 돈만 넣으면 순위가 낮게 나와요';
     }
     if (!covered && rec.hh.id === 'single') {
       note += ' · 1인 가구끼리 비교하면 순위가 더 높아져요';
@@ -1048,12 +1268,12 @@
     $('#f-rank-ctx').textContent = rec.hh.name + ' · 만 ' + c.age + '세 · ' + rec.band.label + ' 기준';
     box.innerHTML =
       '<div class="rk-sec">' +
-      '<div class="rk-h">생활비 위치 · ' + rec.hh.name + ' 권장값</div>' +
+      '<div class="rk-h">한 달 생활비 비교 · ' + rec.hh.name + ' 기준</div>' +
       bars +
       '<p class="rk-verdict">' + fLivingVerdict(living, rec, rec.hh.name) + '</p>' +
       '</div>' +
       '<div class="rk-sec">' +
-      '<div class="rk-h">투자 자산 순위</div>' +
+      '<div class="rk-h">가진 돈 순위</div>' +
       '<div class="rk-pair">' +
       '<div class="rk-chip"><span>지금</span><b id="f-rank-now">' + now.label + '</b><em id="f-rank-now-asset">' + wonK(c.asset) + '</em></div>' +
       '<span class="rk-arrow" aria-hidden="true">→</span>' +
@@ -1101,7 +1321,7 @@
     var ty = farTarget ? TOP : Y(target);
     var targetLbl = target > 0
       ? '목표 ' + wonK(target) + (farTarget ? ' ↑' : '')
-      : '목표 0원 · 연금으로 충족';
+      : '목표 0원 · 연금으로 충분';
     var out =
       '<defs><linearGradient id="fg" x1="0" y1="0" x2="0" y2="1">' +
       '<stop offset="0%" stop-color="#3182F6" stop-opacity="0.20"/>' +
@@ -1155,17 +1375,17 @@
       var upEffect;
       if (pUp.need <= 0) upEffect = '<b>연금만으로 여전히 충족</b>';
       else if (mUp <= 0) upEffect = '<b>여전히 이미 달성</b>';
-      else if (mUp <= MAX_MONTHS) upEffect = '<b>약 ' + fSpan(mUp) + ' 후 달성</b>';
-      else upEffect = '<b class="flat">60년 밖</b>';
+      else if (mUp <= MAX_MONTHS) upEffect = '<b>약 ' + fSpan(mUp) + ' 후</b>';
+      else upEffect = '<b class="flat">60년 넘게 걸려요</b>';
       $('#f-whatif').innerHTML =
         '<div class="wi-note">' + (covered
-          ? '연금만으로 생활비가 충족돼요. 은퇴 후 생활비를 더 넉넉하게 잡아도 되는지 확인해 보세요.'
-          : '이미 목표 자산을 넘었어요. 은퇴 후 생활비를 더 넉넉하게 잡아도 되는지 확인해 보세요.') + '</div>' +
+          ? '연금만으로 생활비가 다 채워져요. 생활비를 더 넉넉하게 잡아도 되는지 확인해 보세요.'
+          : '이미 필요한 돈을 다 모았어요. 생활비를 더 넉넉하게 잡아도 되는지 확인해 보세요.') + '</div>' +
         '<button class="whatif-card" type="button" data-apply="living" data-value="' + lUp + '"' +
         (dUp <= 0 ? ' disabled' : '') + '>' +
         '<span class="wi-ico">🧾</span>' +
         '<span class="wi-txt"><span class="wi-title">' +
-        (dUp > 0 ? '목표 생활비를 월 ' + won(dUp) + ' 올리면' : '생활비가 이미 최대 설정이에요') +
+        (dUp > 0 ? '한 달 생활비를 ' + won(dUp) + ' 올리면' : '생활비가 이미 최대예요') +
         '</span><span class="wi-effect">' + upEffect + '</span></span>' +
         '<span class="wi-apply">' + (dUp <= 0 ? '최대' : '적용') + '</span>' +
         '</button>';
@@ -1177,7 +1397,7 @@
     var dAdd = mAdd - c.monthly;
     items.push({
       key: 'monthly', ico: '💰', value: mAdd,
-      title: dAdd > 0 ? '매달 ' + won(dAdd) + ' 더 모으면' : '매달 투자금이 이미 최대예요',
+      title: dAdd > 0 ? '매달 ' + won(dAdd) + ' 더 넣으면' : '매달 넣는 돈이 이미 최대예요',
       months: fMonths(fCfg({ monthly: mAdd }), p),
       zero: p.need <= 0,
       disabled: dAdd <= 0
@@ -1188,7 +1408,7 @@
     var p2 = fParams(fCfg({ rate: rAdd }));
     items.push({
       key: 'rate', ico: '📈', value: rAdd,
-      title: rAdd > c.rate ? '기대 수익률을 연 ' + rAdd + '%로 올리면' : '수익률이 이미 최대 가정이에요',
+      title: rAdd > c.rate ? '한 해 ' + rAdd + '%씩 늘어난다면' : '더 올려 잡을 수 없어요',
       months: fMonths(c, p2),
       zero: p.need <= 0,
       disabled: rAdd <= c.rate
@@ -1201,10 +1421,10 @@
     var p3 = fParams(c3);
     items.push({
       key: 'living', ico: '🧾', value: lNew,
-      title: dLive > 0 ? '목표 생활비를 월 ' + won(dLive) + ' 낮추면' : '생활비가 이미 최저 설정이에요',
+      title: dLive > 0 ? '한 달 생활비를 ' + won(dLive) + ' 낮추면' : '생활비가 이미 가장 낮아요',
       months: fMonths(c3, p3),
       zero: p3.need <= 0,
-      extra: dLive > 0 ? '목표 -' + wonK(p.target - p3.target) : '',
+      extra: dLive > 0 ? '필요한 돈 -' + wonK(p.target - p3.target) : '',
       disabled: dLive <= 0
     });
 
@@ -1215,10 +1435,10 @@
       var mH = fMonths(cH, pH);
       items.push({
         key: 'housing', ico: '🏠', value: 1,
-        title: '주택연금 ' + won(pH.housingMonthly) + ' 활용하면',
+        title: '주택연금(한 달 ' + won(pH.housingMonthly) + ')도 쓰면',
         months: mH,
         zero: pH.need <= 0,
-        extra: pH.target < p.target ? '목표 -' + wonK(p.target - pH.target) : '',
+        extra: pH.target < p.target ? '필요한 돈 -' + wonK(p.target - pH.target) : '',
         disabled: false
       });
     }
@@ -1226,9 +1446,9 @@
     $('#f-whatif').innerHTML = items.map(function (it) {
       var effect;
       if (!isFinite(it.months)) {
-        effect = '<b class="flat">저축만으로는 닿지 않아요</b>';
+        effect = '<b class="flat">이대로는 닿지 않아요</b>';
       } else if (it.months <= 0) {
-        effect = it.zero ? '<b>연금만으로 충족</b>' : '<b>이미 달성</b>';
+        effect = it.zero ? '<b>연금만으로 충분</b>' : '<b>이미 다 모았어요</b>';
       } else if (baseOk) {
         var cut = months - it.months;
         effect = cut > 0
@@ -1237,7 +1457,7 @@
       } else {
         effect = it.months <= MAX_MONTHS
           ? '<b>약 ' + fSpan(it.months) + ' 후 달성</b>'
-          : '<b class="flat">60년 밖</b>';
+          : '<b class="flat">60년 넘게 걸려요</b>';
       }
       if (it.extra) effect += ' · ' + it.extra;
       return '<button class="whatif-card" type="button" data-apply="' + it.key + '" data-value="' + it.value + '"' +
@@ -1384,6 +1604,36 @@
     var help = e.target.closest('[data-help]');
     if (help) { openHelp(help.dataset.help); return; }
 
+    var pth = e.target.closest('[data-path]');
+    if (pth) {
+      PATH = pth.dataset.path === 'quick' ? 'quick' : 'full';
+      NEED.manual = false;
+      chatAsk(flow()[0]);
+      return;
+    }
+    var rta = e.target.closest('[data-retage]');
+    if (rta) {
+      F.retAge = Number(rta.dataset.retage);
+      NEED.manual = false;
+      if (CUR) renderDock(CUR);
+      return;
+    }
+    var nd = e.target.closest('[data-need]');
+    if (nd && CUR && CUR.kind === 'need') {
+      var how = nd.dataset.need;
+      if (how === 'manual') {
+        NEED.manual = true;
+        renderDock(CUR);
+        var mi = $('#f-chat-num');
+        if (mi) { mi.focus(); mi.setSelectionRange(mi.value.length, mi.value.length); }
+        return;
+      }
+      var c0 = fCfg();
+      var r0 = fNeedMonthly(c0, fParams(c0), F.retAge);
+      CUR._unsure = how === 'unsure';
+      answerQ(CUR, (r0.kind === 'ok' || r0.kind === 'capped') ? r0.man : 0);
+      return;
+    }
     var chip = e.target.closest('.chat-chip');
     if (chip) {
       var q = CUR;
