@@ -128,7 +128,25 @@ docs/DESIGN.md  기획서 (정보 구조 · 탭별 상세 · 검증 계획/결�
 docs/APP_IN_TOSS_CHECKLIST.md  실기기 QR 체크리스트(Safe Area · 리워드 광고 · 딥링크 · 퍼널 · 알림)
 tools/verify.py 실브라우저 + 정적 검증 (금지 문자열 · SEO · 내부 링크 · 계측 큐)
 tools/make_sheet.py  구글 시트(GOOGLEFINANCE) 생성·갱신 스크립트
+apps-in-toss.config.ts  앱인토스 WebView 설정 (appName `retire-fit` · webBundleDir `dist`)
+package.json            앱인토스 .ait 번들 빌드 스크립트 (@apps-in-toss/web-framework 3.13.0)
+tools/build-web.mjs     미니앱 번들용 dist/ 생성 (배포 파일 12개만 복사)
+tools/verify-dist.py    dist/ 그대로 390×844 검증 (상대 링크·런타임·정적 페이지)
 ```
+
+## 앱인토스 .ait 번들
+
+정적 HTML 프로젝트라 번들러 없이 `dist/`로 파일만 모은 뒤 앱인토스 CLI가 `.ait`로 감쌉니다.
+
+```
+npm install                              # Node 24 이상 (CLI 3.13.0 기준)
+npm run build                            # tools/build-web.mjs → dist/ → ait build
+# 결과: retire-fit.ait (프로젝트 루트)
+```
+
+- `appName`은 콘솔 등록값과 같아야 합니다(`retire-fit`). `.ait` 안에는 `bundle.json`(SDK 3.x 메타)·`project-package.json`·`sources/`(웹 산출물)만 들어갑니다.
+- `dist/`·`node_modules/`·`*.ait`는 저장소에 커밋하지 않습니다(`.gitignore`).
+- 로컬 확인: `npm run dev` → <http://localhost:4173>, 번들 그대로 검증은 `python3 tools/verify-dist.py`.
 
 ## 정적 콘텐츠 · 검색(SEO) · 광고 심사 대비
 
@@ -166,8 +184,13 @@ tools/make_sheet.py  구글 시트(GOOGLEFINANCE) 생성·갱신 스크립트
 ## 검증
 
 ```
-python3 tools/verify.py     # 정적 검사 + Chromium 헤드리스 390×844 전 경로 클릭 검증
+python3 tools/verify.py       # 정적 검사 + Chromium 헤드리스 390×844 전 경로 클릭 검증
+python3 tools/verify-dist.py  # .ait에 담기는 dist/ 그대로 서빙해 번들 회귀 검증
 ```
+
+결과(2026-12-12, **앱인토스 .ait 번들 빌드 후**): 앱 회귀 **255개 + 번들 20개 = 275개 체크 ALL PASS**,
+콘솔/페이지 에러 0건, 가로 오버플로 0건, `retire-fit.ait` 111,584 bytes(압축 해제 367,685 bytes — 100MB 제한 대비 여유).
+로그는 `docs/verification-2026-12-12-bundle.log`.
 
 결과(2026-12-10, **앱인토스·애드센스 기반 보강 후**): **255개 체크 ALL PASS**,
 콘솔/페이지 에러 0건, 가로 오버플로 0건, 주요 버튼 44px 이상.

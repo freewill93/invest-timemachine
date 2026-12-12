@@ -500,7 +500,7 @@ def static_checks():
         "FAQ": "자주 묻는 질문",
         "통계 출처": "통계 출처와 한계",
         "면책": "교육·재미 목적의 시뮬레이션",
-        "푸터 가이드": 'href="guide/"',
+        "푸터 가이드": 'href="guide/index.html"',
         "푸터 소개": 'href="about.html"',
         "푸터 방침": 'href="privacy.html"',
         "canonical": '<link rel="canonical" href="%s/"' % SITE,
@@ -2123,12 +2123,12 @@ def main():
 
         nav = sp.eval_on_selector_all(".foot-nav a", "els => els.map(e => ({t: e.innerText.trim(), h: e.getAttribute('href')}))")
         shot(sp, "38-index-static-guide.png", full=True)
-        if [n["h"] for n in nav] == ["guide/", "about.html", "privacy.html"]:
+        if [n["h"] for n in nav] == ["guide/index.html", "about.html", "privacy.html"]:
             ok("푸터 안내 링크 3종 = " + " / ".join(n["t"] for n in nav))
         else:
             fail("푸터 안내 링크 이상: " + json.dumps(nav, ensure_ascii=False))
 
-        sp.click(".foot-nav a[href='guide/']")
+        sp.click(".foot-nav a[href='guide/index.html']")
         sp.wait_for_timeout(450)
         if sp.url.endswith("/guide/") or sp.url.endswith("/guide/index.html"):
             ok("푸터 → 은퇴 가이드 이동 = " + sp.url.split(str(PORT))[-1])

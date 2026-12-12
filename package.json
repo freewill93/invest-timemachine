@@ -1,0 +1,16 @@
+{
+  "name": "retire-fit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "은퇴할께요 — 앱인토스 WebView 미니앱 (정적 HTML + Vanilla JS)",
+  "scripts": {
+    "dev": "node tools/serve.mjs",
+    "build:web": "node tools/build-web.mjs",
+    "build": "npm run build:web && ait build",
+    "verify": "python3 tools/verify.py"
+  },
+  "devDependencies": {
+    "@apps-in-toss/cli": "^3.13.0",
+    "@apps-in-toss/web-framework": "^3.13.0"
+  }
+}
