@@ -147,6 +147,7 @@ npm run build                            # tools/build-web.mjs → dist/ → ait
 - `appName`은 콘솔 등록값과 같아야 합니다(`retire-fit`). `.ait` 안에는 `bundle.json`(SDK 3.x 메타)·`project-package.json`·`sources/`(웹 산출물)만 들어갑니다.
 - `dist/`·`node_modules/`·`*.ait`는 저장소에 커밋하지 않습니다(`.gitignore`).
 - 로컬 확인: `npm run dev` → <http://localhost:4173>, 번들 그대로 검증은 `python3 tools/verify-dist.py`.
+- 콘솔 등록용 세로형 스크린샷: `python3 tools/store-shots.py` → `downloads/retire-fit-store-0*.png` (636×1048).
 
 ## 정적 콘텐츠 · 검색(SEO) · 광고 심사 대비
 
