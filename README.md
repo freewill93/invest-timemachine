@@ -212,6 +212,8 @@ python3 tools/verify.py       # 정적 검사 + Chromium 헤드리스 390×844 �
 python3 tools/verify-dist.py  # .ait에 담기는 dist/ 그대로 서빙해 번들 회귀 검증
 ```
 
+결과(2026-12-18, **ETF 기준 데이터 최신화·폴백 후**): 앱 회귀 **314개** + 번들 **24개** + ETF 데이터 **69개 = 407개 체크 ALL PASS**, 콘솔/페이지 에러 0건, `retire-fit.ait` 124,831 bytes. 원격 JSON 반영·연결 실패·깨진 JSON·부분 반영·4초 타임아웃을 모두 확인했고, GitHub Pages 실서비스(`/data/etf.json`, `access-control-allow-origin: *`)에서도 `state: remote · 20종 반영`을 확인했습니다. 로그는 `docs/verification-2026-12-18-etf-data.log`.
+
 결과(2026-12-12, **앱인토스 .ait 번들 빌드 후**): 앱 회귀 **255개 + 번들 20개 = 275개 체크 ALL PASS**,
 콘솔/페이지 에러 0건, 가로 오버플로 0건, `retire-fit.ait` 111,584 bytes(압축 해제 367,685 bytes — 100MB 제한 대비 여유).
 로그는 `docs/verification-2026-12-12-bundle.log`.
