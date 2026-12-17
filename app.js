@@ -2019,10 +2019,16 @@
   function openHelp(key) {
     var h = HELP[key];
     if (!h) return;
+    var body = h.body;
+    /* ETF 도움말의 기준 문구는 지금 화면에 반영된 데이터 기준일을 따른다 */
+    if (key === 'etf' && ETF_DATA.state === 'remote') {
+      body = body.replace('2026년 12월 기준 최근 분배율과 과거 평균을 단순화한 가정값',
+        etfKoDate(ETF_DATA.basisDate) + ' 기준 최근 12개월 분배율과 장기 가격 흐름을 반영한 값');
+    }
     openModal(
       '<div class="sheet-grab" aria-hidden="true"></div>' +
       '<h3>' + h.title + '</h3>' +
-      h.body.split('\n\n').map(function (t) { return '<p>' + t + '</p>'; }).join('') +
+      body.split('\n\n').map(function (t) { return '<p>' + t + '</p>'; }).join('') +
       '<button class="btn btn-ghost" data-close="1" type="button">닫기</button>',
       { sheet: true }
     );
@@ -3256,6 +3262,24 @@
       desc: '미국 장기 국채에 투자해 주식이 흔들릴 때 완충해요.' }
   ];
 
+  /* ---------------- ETF 기준 데이터 (정적 JSON + 내장 폴백) ----------------
+     · 화면은 위 ETF_CATALOG(내장 기본값)만으로 즉시 그린다 — 네트워크를 기다리지 않는다.
+     · GitHub Pages의 data/etf.json을 4초 안에 받아 스키마·범위를 검사하고,
+       통과한 값만 카탈로그에 덮어써 기준일·수치를 조용히 갱신한다.
+     · 실패·타임아웃·비정상 JSON이면 내장 기본값 그대로 동작한다.
+     · eval·new Function 같은 동적 코드 실행은 쓰지 않는다 (JSON.parse만 사용).
+     ========================================================= */
+  var ETF_DATA_URL = 'https://freewill93.github.io/invest-timemachine/data/etf.json';
+  var ETF_DATA_SCHEMA = 'retire-fit.etf/1';
+  var ETF_DATA_TIMEOUT = 4000;
+  var ETF_DATA_MIN_ROWS = 8;   /* 절반 가까이 유효해야 신뢰하고 반영한다 */
+  var ETF_DATA = {
+    state: 'fallback',          /* fallback | loading | remote | invalid | timeout */
+    basisDate: '2026-12',       /* 내장 기본값이 만들어진 기준 */
+    source: '앱 내장 기본값',
+    applied: 0
+  };
+
   var ETF_PRESETS = [
     { id: 'cash', emoji: '💰', name: '월배당 현금흐름', desc: '매달 배당이 들어오는 3종',
       mix: [['tdj', 40], ['kcc', 40], ['plusdiv', 20]] },
@@ -3598,6 +3622,155 @@
     renderEtfResult();
   }
 
+  /* ---------------- ETF 기준 데이터 · 원격 반영 ---------------- */
+  function etfKoDate(iso) {
+    var m = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(iso || '');
+    if (!m) return '';
+    return m[1] + '년 ' + Number(m[2]) + '월' + (m[3] ? ' ' + Number(m[3]) + '일' : '');
+  }
+  function etfShortDate(iso) {
+    var m = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(iso || '');
+    if (!m) return '';
+    return m[1] + '.' + m[2] + (m[3] ? '.' + m[3] : '');
+  }
+  function etfFinite(v, lo, hi) {
+    return typeof v === 'number' && isFinite(v) && v >= lo && v <= hi;
+  }
+  function etfIsoDate(v) {
+    if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return '';
+    var y = Number(v.slice(0, 4)), mo = Number(v.slice(5, 7)), d = Number(v.slice(8, 10));
+    if (y < 2000 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return '';
+    return v;
+  }
+
+  /* 원격 JSON 검증 → 통과한 종목만 카탈로그에 반영. 반영한 종목 수를 돌려준다. */
+  function etfApplyData(raw) {
+    if (!raw || typeof raw !== 'object' || Object.prototype.toString.call(raw) === '[object Array]') return 0;
+    if (raw.schema !== ETF_DATA_SCHEMA) return 0;
+    var basis = etfIsoDate(raw.basisDate);
+    if (!basis) return 0;
+    if (Object.prototype.toString.call(raw.etfs) !== '[object Array]') return 0;
+
+    var picks = [];
+    for (var i = 0; i < raw.etfs.length; i++) {
+      var row = raw.etfs[i];
+      if (!row || typeof row !== 'object') continue;
+      if (typeof row.id !== 'string') continue;
+      var e = etfById(row.id);
+      if (!e) continue;
+      /* 범위를 벗어난 값은 그 종목만 건너뛴다 (나머지는 반영) */
+      if (!etfFinite(row.yieldPct, 0, 25)) continue;
+      if (!etfFinite(row.growthPct, -15, 30)) continue;
+      picks.push({ e: e, row: row });
+    }
+    if (picks.length < ETF_DATA_MIN_ROWS) return 0;
+
+    for (var k = 0; k < picks.length; k++) {
+      var item = picks[k], r = item.row;
+      item.e.yieldPct = Math.round(r.yieldPct * 10) / 10;
+      item.e.growthPct = Math.round(r.growthPct * 10) / 10;
+      if (etfFinite(r.price, 0, 1000000000)) item.e.price = r.price;
+      var asOf = etfIsoDate(r.priceAsOf);
+      if (asOf) item.e.priceAsOf = asOf;
+      if (typeof r.currency === 'string' && r.currency.length > 0 && r.currency.length <= 4) item.e.currency = r.currency;
+      if (etfFinite(r.distYieldPct, 0, 100)) item.e.distYieldPct = r.distYieldPct;
+      item.e.dataUpdated = true;
+    }
+
+    ETF_DATA.state = 'remote';
+    ETF_DATA.basisDate = basis;
+    ETF_DATA.source = (raw.source && typeof raw.source.name === 'string' && raw.source.name.length <= 40)
+      ? raw.source.name : 'Yahoo Finance';
+    ETF_DATA.applied = picks.length;
+    return picks.length;
+  }
+
+  function renderEtfDataNote() {
+    var live = ETF_DATA.state === 'remote';
+    var basis = $('#e-data-basis');
+    var src = $('#e-data-src');
+    var disc = $('#e-disc-basis');
+    var discSrc = $('#e-disc-src');
+    var box = $('#e-data-note');
+    if (basis) basis.textContent = '기준 ' + etfShortDate(ETF_DATA.basisDate);
+    if (src) src.textContent = live ? ETF_DATA.source + ' 자동 최신화' : '앱 내장 기본값';
+    if (disc) {
+      disc.textContent = live
+        ? etfKoDate(ETF_DATA.basisDate) + ' 기준 최근 12개월 분배율과 장기 가격 흐름을 반영한 값'
+        : '2026년 12월 기준 최근 분배율과 과거 평균을 단순화한 가정값';
+    }
+    if (discSrc) {
+      discSrc.textContent = live
+        ? '출처: ' + ETF_DATA.source + ' (매주 자동 최신화)'
+        : '출처: 앱 내장 기본값';
+    }
+    if (box) box.classList.toggle('is-live', live);
+  }
+
+  /* 원격 JSON을 받아 반영한다. 어떤 실패에도 조용히 내장 기본값을 유지한다. */
+  function etfDataSync() {
+    renderEtfDataNote();
+    if (window.__ETF_REMOTE__ === 'off') return;
+    if (typeof window.fetch !== 'function') return;
+
+    var done = false;
+    var ctrl = typeof window.AbortController === 'function' ? new window.AbortController() : null;
+    var timer = setTimeout(function () {
+      if (done) return;
+      done = true;
+      if (ctrl) { try { ctrl.abort(); } catch (err) {} }
+      ETF_DATA.state = 'timeout';
+      renderEtfDataNote();
+    }, ETF_DATA_TIMEOUT);
+
+    function settle(state) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      ETF_DATA.state = state;
+      renderEtfDataNote();
+    }
+
+    ETF_DATA.state = 'loading';
+    try {
+      window.fetch(ETF_DATA_URL, {
+        method: 'GET',
+        cache: 'no-store',
+        credentials: 'omit',
+        mode: 'cors',
+        headers: { Accept: 'application/json' },
+        signal: ctrl ? ctrl.signal : undefined
+      }).then(function (res) {
+        if (!res || !res.ok) throw new Error('http ' + (res && res.status));
+        return res.text();
+      }).then(function (text) {
+        if (done) return;
+        var raw = null;
+        try { raw = JSON.parse(text); } catch (err) { raw = null; }
+        var applied = raw ? etfApplyData(raw) : 0;
+        if (!applied) { settle('invalid'); return; }
+        settle('remote');
+        etfRefresh();
+      }).catch(function () { settle('fallback'); });
+    } catch (err) {
+      settle('fallback');
+    }
+  }
+
+  /* QA/검증 훅 — 현재 반영 상태를 읽는다 */
+  window.__ETF_DATA__ = {
+    info: function () {
+      return {
+        state: ETF_DATA.state,
+        basisDate: ETF_DATA.basisDate,
+        source: ETF_DATA.source,
+        applied: ETF_DATA.applied,
+        url: ETF_DATA_URL
+      };
+    },
+    reload: etfDataSync
+  };
+
   /* ---------------- ETF · 조작 ---------------- */
   function etfBalance() {
     var n = ETF.sel.length;
@@ -3806,4 +3979,5 @@
   m3RenderYears();
   m3Render();
   fRender();
+  etfDataSync();   /* 첫 화면은 이미 그려졌고, 원격 최신값은 도착하는 대로 반영한다 */
 })();

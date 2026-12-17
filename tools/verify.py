@@ -449,7 +449,9 @@ DEPLOY_FILES = [
     "guide/index.html", "guide/four-percent-rule.html", "guide/dividend-vs-deposit.html",
     "guide/housing-pension.html", "guide/bridge-fund-65.html", "guide/etf-pension-isa.html",
 ]
-REQUIRED_FILES = DEPLOY_FILES + ["robots.txt", "sitemap.xml", "docs/APP_IN_TOSS_CHECKLIST.md"]
+REQUIRED_FILES = DEPLOY_FILES + ["robots.txt", "sitemap.xml", "docs/APP_IN_TOSS_CHECKLIST.md",
+                                 "data/etf.json", "tools/update_etf_data.py",
+                                 ".github/workflows/update-etf-data.yml"]
 GUIDES = [
     ("guide/four-percent-rule.html", "4% 인출 룰"),
     ("guide/dividend-vs-deposit.html", "배당금형"),
@@ -492,7 +494,7 @@ def static_checks():
     if missing:
         fail("필수 파일 누락: " + ", ".join(missing))
     else:
-        ok("필수 파일 %d개 존재 (index·app·style·page·guide 6·about·privacy·robots·sitemap·체크리스트)" % len(REQUIRED_FILES))
+        ok("필수 파일 %d개 존재 (index·app·style·page·guide 6·about·privacy·robots·sitemap·체크리스트·ETF 데이터·워크플로)" % len(REQUIRED_FILES))
 
     # A2. 테스트·더미 문자열 0건
     hits = []
@@ -707,6 +709,9 @@ def main():
             user_agent="Mozilla/5.0 (Linux; Android 14; SM-S918N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0 Mobile Safari/537.36",
         )
         page = ctx.new_page()
+        # ETF 기준 데이터는 내장 기본값으로 고정해 수치 검증을 결정적으로 만든다
+        # (원격 JSON 반영·폴백 케이스는 tools/verify-etf-data.py 가 따로 검증한다)
+        ctx.add_init_script("window.__ETF_REMOTE__ = 'off';")
         page.on("console", lambda m: console_errors.append(m.type + ": " + m.text) if m.type == "error" else None)
         page.on("pageerror", lambda e: page_errors.append(str(e)))
 
@@ -1751,6 +1756,21 @@ def main():
             ok("정렬 = 배당률 높은순 JEPQ(12.5%%) · 성장률 높은순 SMH(16%%) · 기본순 SCHD")
         else:
             fail("정렬 이상: 배당 %s · 성장 %s · 기본 %s" % (first_y, first_g, first_d))
+
+        etf_data = page.evaluate("""() => ({
+            note: document.querySelector('#e-data-note').innerText.replace(/\\s+/g, ' ').trim(),
+            disc: document.querySelector('#e-disc-src').innerText.trim(),
+            info: window.__ETF_DATA__.info()
+        })""")
+        if "내장 기본값" in etf_data["note"] and "출처" in etf_data["disc"] \
+                and etf_data["info"]["state"] == "fallback" and "2026.12" in etf_data["note"]:
+            ok("ETF 데이터 기준일·출처 표시 = " + etf_data["note"] + " / " + etf_data["disc"])
+        else:
+            fail("ETF 데이터 기준일·출처 표시 이상: " + json.dumps(etf_data, ensure_ascii=False))
+        if "data/etf.json" in etf_data["info"]["url"] and etf_data["info"]["url"].startswith("https://"):
+            ok("원격 기준 데이터 URL = " + etf_data["info"]["url"])
+        else:
+            fail("원격 기준 데이터 URL 이상: " + str(etf_data["info"].get("url")))
         overflow(page, "ETF 카탈로그")
         shot(page, "32-etf-catalog.png")
 

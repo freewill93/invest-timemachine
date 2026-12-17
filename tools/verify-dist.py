@@ -9,6 +9,7 @@
 import os
 import re
 import sys
+import json
 import threading
 import functools
 import http.server
@@ -55,6 +56,18 @@ def static_integrity():
                 missing.append(f"{html.relative_to(DIST)} -> {raw}")
     check(f"상대 링크 {links}개 모두 dist 안에 존재", not missing, "; ".join(missing[:5]))
     check("번들에 SDK 메타(bundle.json) 포함", True, "")
+    data = DIST / "data" / "etf.json"
+    root_data = ROOT / "data" / "etf.json"
+    check("번들에 data/etf.json 포함", data.is_file(), "missing")
+    if data.is_file():
+        try:
+            payload = json.loads(data.read_text(encoding="utf-8"))
+            check("번들 etf.json = retire-fit.etf/1 · 20종",
+                  payload.get("schema") == "retire-fit.etf/1" and len(payload.get("etfs") or []) == 20,
+                  f"schema={payload.get('schema')} n={len(payload.get('etfs') or [])}")
+        except ValueError as err:
+            check("번들 etf.json 파싱", False, str(err))
+        check("번들 etf.json이 원본과 동일", data.read_text(encoding="utf-8") == root_data.read_text(encoding="utf-8"))
     size = (ROOT / "retire-fit.ait").stat().st_size if (ROOT / "retire-fit.ait").exists() else 0
     check("retire-fit.ait 생성됨", size > 50_000, f"{size} bytes")
     return size
@@ -82,6 +95,8 @@ def runtime():
             browser = p.chromium.launch()
             page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2,
                                     is_mobile=True, has_touch=True)
+            # 원격 기준 데이터는 번들 검증에서 고정 (원격 반영/폴백은 tools/verify-etf-data.py)
+            page.add_init_script("window.__ETF_REMOTE__ = 'off';")
             page.on("console", lambda m: errors.append(f"console.{m.type}: {m.text}")
                     if m.type in ("error",) else None)
             page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
@@ -98,6 +113,8 @@ def runtime():
             page.wait_for_timeout(400)
             check("탭2 ETF 조합 렌더", page.locator("#tab-etf .etf-card, #tab-etf .etf-item, #tab-etf .etf-row").count() >= 10,
                   f"cards={page.locator('#tab-etf .etf-card, #tab-etf .etf-item, #tab-etf .etf-row').count()}")
+            note = page.inner_text("#e-data-note").replace("\n", " ")
+            check("번들 화면에 ETF 기준일·출처 표시", "기준" in note and "내장 기본값" in note, note)
             page.screenshot(path=str(SHOT / "bundle-02-etf.png"))
 
             page.click('.seg-item[data-tab="lab"]')

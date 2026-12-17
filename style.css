@@ -162,6 +162,29 @@ body {
   font-weight: 500;
 }
 .disclaimer b { color: var(--gray); font-weight: 800; }
+.disc-src { display: block; margin-top: 4px; color: #8B95A1; font-weight: 600; }
+
+/* ---------- ETF 데이터 기준일·출처 ---------- */
+.etf-data-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 5px;
+  margin: -8px 4px 14px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: #8B95A1;
+}
+.etf-data-note b { color: var(--gray); font-weight: 800; }
+.etf-data-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #C9CFD6; flex: none;
+}
+.etf-data-note.is-live .etf-data-dot { background: #00C2A8; }
+.etf-data-sep { color: #C9CFD6; }
+.etf-data-note.is-live b { color: #0F8A76; }
+.etf-data-note.is-live #e-data-src { color: #0F8A76; }
 
 /* ---------- 시나리오 목록 ---------- */
 .scenario-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }

@@ -472,6 +472,13 @@
       <h2 class="section-title">이 돈, 어떤 ETF로<br>모을까?</h2>
       <p class="section-desc">배당 중심 10종 + 성장 중심 10종, <b>20종</b> 중에서 내 조합을 만들면 <b>매달 배당이 얼마씩 쌓이는지</b> 바로 계산해 드려요.</p>
 
+      <p class="etf-data-note" id="e-data-note">
+        <span class="etf-data-dot" aria-hidden="true"></span>
+        <b id="e-data-basis">기준 2026.12</b>
+        <span class="etf-data-sep" aria-hidden="true">·</span>
+        <span id="e-data-src">앱 내장 기본값</span>
+      </p>
+
       <div class="etf-link" id="etf-link" hidden>
         <span>🎯 <b>은퇴 설계</b>의 모아 둔 돈·매달 넣는 돈을 그대로 가져왔어요</span>
         <button type="button" id="etf-link-x" aria-label="연동 안내 닫기">✕</button>
@@ -548,7 +555,7 @@
       <!-- 예측 결과 -->
       <h3 class="sub-title" id="e-res-title">매달 얼마씩 쌓일까?</h3>
       <div id="e-result"></div>
-      <div class="disclaimer">배당률·주가 성장률은 <b>2026년 12월 기준 최근 분배율과 과거 평균을 단순화한 가정값</b>이에요. 세금·수수료를 빼지 않은 <b>세전</b> 숫자이고, 미래 수익을 보장하지 않는 <b>재미용 시뮬레이션</b>입니다. 종목 추천이 아니에요.</div>
+      <div class="disclaimer" id="e-disclaimer">배당률·주가 성장률은 <b id="e-disc-basis">2026년 12월 기준 최근 분배율과 과거 평균을 단순화한 가정값</b>이에요. 세금·수수료를 빼지 않은 <b>세전</b> 숫자이고, 미래 수익을 보장하지 않는 <b>재미용 시뮬레이션</b>입니다. 종목 추천이 아니에요. <span class="disc-src" id="e-disc-src">출처: 앱 내장 기본값</span></div>
     </section>
 
     <!-- ============ 탭 3 : 🧪 실험실 (기존 타임머신 3종) ============ -->

@@ -49,7 +49,7 @@
 
 ### 대표 ETF 20종 (`ETF_CATALOG`)
 
-배당률·주가 성장률은 **2026년 12월 기준 최근 분배율과 과거 평균을 단순화한 가정값**입니다(배당 제외 순수 가격 성장률 기준, `배당+성장 합산 = yieldPct + growthPct`).
+아래 배당·성장 수치는 **앱 내장 기본값(2026년 12월 기준 가정값)** 이고, 실행 중에는 `data/etf.json`의 최신값(Yahoo Finance 주간 갱신)이 있으면 그 값으로 바뀝니다. 어느 쪽이든 `배당+성장 합산 = yieldPct + growthPct`(배당 제외 순수 가격 성장률 기준)입니다.
 
 | # | 티커 | 그룹 | 시장 | 연금·ISA | 분류 | 배당 | 성장 | 배당 주기 | 위험 |
 |---|---|---|---|---|---|---|---|---|---|
@@ -73,6 +73,23 @@
 | 18 | TIGER 미국테크TOP10 INDXX | 성장 | 국내 | ✅ | 성장·기술 | 0.3% | 15.0% | 분기 | 높음 |
 | 19 | KODEX 200 | 성장 | 국내 | ✅ | 한국 대표지수 | 1.9% | 5.0% | 분기 | 보통 |
 | 20 | TLT | 성장 | 미국 | — | 채권 완충 | 4.3% | 1.0% | 월 | 낮음 |
+
+### 기준 데이터 최신화 (`data/etf.json` + GitHub Actions)
+
+배당률·성장률은 **앱에 내장된 기본값(`ETF_CATALOG`)으로 즉시 그리고**, 같은 값을 담은 정적 JSON을 GitHub Pages에서 받아 최신값으로 덮어쓴다.
+
+| 항목 | 내용 |
+|---|---|
+| 폴백(0ms) | 내장 기본값으로 첫 화면을 그린다. 네트워크와 무관하게 항상 같은 화면이 나온다 |
+| 원격 | `https://freewill93.github.io/invest-timemachine/data/etf.json` — `fetch` + `cache: 'no-store'` + **4초 타임아웃**(`AbortController`) |
+| 검증 | `schema`·`basisDate`·종목 id·`yieldPct` 0~25·`growthPct` −15~30 범위 확인 후 **통과한 종목만** 반영(최소 8종). `eval`·`new Function` 없음 |
+| 실패 | 연결 실패·타임아웃·깨진 JSON·스키마 불일치 → 조용히 내장 기본값 유지 (콘솔·페이지 에러 없음) |
+| 표시 | ETF 탭 제목 아래 `기준 2026.12.17 · Yahoo Finance 자동 최신화`, 하단 면책 문구에도 기준일·출처 |
+| 갱신 | `python3 tools/update_etf_data.py` — Yahoo Finance 공개 chart API(키 불필요)로 20종의 기준가·최근 12개월 분배율·장기 가격 상승률을 계산 |
+| 자동화 | `.github/workflows/update-etf-data.yml` — 매주 금요일 07:10(KST) + 수동 실행, 값이 바뀌면 `data/etf.json` 자동 커밋·푸시(Pages 자동 반영) |
+
+- `yieldPct` = 최근 12개월 분배금 합계 ÷ 현재가 (0~15%로 제한) · `growthPct` = 월봉 종가 연평균 가격 상승률(배당 제외, 최대 10년·최소 3년, −5~18%로 제한)
+- 국내 상장 ETF는 Yahoo의 `.KS` 심볼(예: `TIGER 미국S&P500` = `360750.KS`)로 조회한다.
 
 ### 조합 만들기
 
@@ -107,7 +124,7 @@
 
 - 시트: [투자 타임머신 - GOOGLEFINANCE 주가 데이터](https://docs.google.com/spreadsheets/d/1XFza8gBYAmBq0nLPB-E3yZ5qFGzekKs7r8WPjxLnVnY/edit)
 - 시트 생성/갱신: `python3 tools/make_sheet.py <spreadsheetId>`
-- ETF 탭의 배당률·성장률은 시트가 아니라 **앱 안의 가정값**(`ETF_CATALOG`)입니다.
+- ETF 탭의 배당률·성장률은 시트가 아니라 **`data/etf.json`(Yahoo Finance 주간 최신화)** 이고, 네트워크가 없거나 값이 이상하면 **앱 안의 내장 기본값**(`ETF_CATALOG`)으로 동작합니다.
 
 ## 실행
 
@@ -132,8 +149,12 @@ tools/verify.py 실브라우저 + 정적 검증 (금지 문자열 · SEO · 내�
 tools/make_sheet.py  구글 시트(GOOGLEFINANCE) 생성·갱신 스크립트
 apps-in-toss.config.ts  앱인토스 WebView 설정 (appName `retire-fit` · webBundleDir `dist`)
 package.json            앱인토스 .ait 번들 빌드 스크립트 (@apps-in-toss/web-framework 3.13.0)
-tools/build-web.mjs     미니앱 번들용 dist/ 생성 (배포 파일 12개만 복사)
-tools/verify-dist.py    dist/ 그대로 390×844 검증 (상대 링크·런타임·정적 페이지)
+tools/build-web.mjs     미니앱 번들용 dist/ 생성 (배포 파일 · data/etf.json 복사 + JSON 검증)
+tools/verify-dist.py    dist/ 그대로 390×844 검증 (상대 링크·런타임·정적 페이지·번들 etf.json)
+tools/verify-etf-data.py  ETF 기준 데이터 검증 (JSON 스키마·원격 성공/폴백/타임아웃/깨진 JSON)
+tools/update_etf_data.py  Yahoo Finance로 data/etf.json 최신화 (API 키 불필요)
+data/etf.json   ETF 기준 데이터 (기준일·기준가·분배율·성장률·출처) — Pages에서 앱이 읽는다
+.github/workflows/update-etf-data.yml  주간(금 07:10 KST)·수동 실행 자동 커밋 워크플로
 ```
 
 ## 앱인토스 .ait 번들
