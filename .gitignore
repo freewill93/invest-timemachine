@@ -1,3 +1,5 @@
 node_modules/
 dist/
 *.ait
+__pycache__/
+*.pyc
