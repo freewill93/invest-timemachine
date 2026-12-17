@@ -1269,6 +1269,11 @@ table.cmp td.neg { color: var(--blue); }
 .btn:focus-visible,
 .link-back:focus-visible,
 #f-housing:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+#f-fund:focus-visible,
+#f-ins:focus-visible,
+#f-split:focus-visible,
+#f-spfund:focus-visible,
+#f-spins:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
 /* 모션 최소화 설정 존중 */
 @media (prefers-reduced-motion: reduce) {
@@ -1587,6 +1592,25 @@ table.cmp td.neg { color: var(--blue); }
   word-break: keep-all;
 }
 .housing-calc b { color: var(--blue-dark); }
+/* 개인연금저축(펀드·보험) 계산 줄 */
+.pcalc-sub {
+  display: block;
+  margin-top: 3px;
+  font-size: 10.5px;
+  line-height: 1.45;
+  font-weight: 600;
+  color: var(--gray-2);
+}
+.pension-sec .housing-row { border-top: 0; padding-top: 4px; }
+/* 부부 각각 입력 — 배우자 연금 구역 */
+.sp-head {
+  margin: 12px 0 8px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--blue-dark);
+  letter-spacing: -0.01em;
+}
+#f-sp-body .housing-row { padding-top: 8px; padding-bottom: 10px; }
 /* =========================================================
    초보자용 추가 — 시작 안내 · 역산 추천 카드 · 쉬운 해설
    ========================================================= */

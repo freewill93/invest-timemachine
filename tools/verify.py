@@ -9,6 +9,9 @@
   노후 운용 방식 3종(배당금형/4% 인출/예금형) 전환과 계산식 검산,
   주택연금 HF 2026.3.1 표 2차원 보간 검산·12억 상한,
   퇴직금 일시금(목표 차감·은퇴 앞당김)/월 연금(÷240) 반영,
+  **개인연금저축펀드·보험**(현재 적립액·매달 납입·한 해 수익률/이율·수령 개시 나이 →
+  은퇴 시점 적립금·월 수령액, 연금소득세 3.3/4.4/5.5% 안내, 토글 ON/OFF),
+  **부부 각각 입력**(본인/배우자 나이, 배우자 국민연금·연금저축 합산),
   연금·퇴직금 충당 비율 바, 성장 차트, 상위 % 비교, What-If 4종
 - 탭1 → 탭2(ETF 조합) 조건 연동 (모아 둔 돈·매달 넣는 돈·은퇴까지·목표 금액)
 - 탭2 (ETF 조합): 20종 카탈로그(배당 10·성장 10) 렌더, 필터 4종·정렬 3종,
@@ -153,6 +156,26 @@ def fparams(living, pension=0, sev=0, sev_mode="lump", housing_won=0, housing_ag
         "annual": annual,
         "r": (1 + annual) ** (1 / 12.0) - 1,
     }
+
+
+def personal_monthly(balance, monthly, rate, start, age, years=0):
+    """app.js personalMonthly 와 같은 식 → (은퇴 시점 적립금, 월 수령액, 개월)
+    years=0 이면 만 90세까지 평생 받는다고 본다."""
+    start = max(start, age)
+    n = max(0, int(round((start - age) * 12)))
+    r = (rate / 100.0) / 12.0
+    pot = balance * (1 + r) ** n + (monthly * ((1 + r) ** n - 1) / r if r > 0 else monthly * n)
+    months = int(round(years * 12)) if years else max(12, (90 - start) * 12)
+    pay = pot * r / (1 - (1 + r) ** -months) if r > 0 else pot / months
+    return pot, pay, months
+
+
+def personal_tax(start):
+    if start >= 80:
+        return 5.5
+    if start >= 70:
+        return 4.4
+    return 3.3
 
 
 def months_for(p, asset, monthly):
@@ -648,6 +671,24 @@ def static_checks():
     else:
         ok("docs/APP_IN_TOSS_CHECKLIST.md — Safe Area·리워드 보상·딥링크·500명·알림 포함")
 
+    # A11. 개인연금저축(펀드 · 보험) — 계산 함수·화면 배선
+    js2 = read("app.js")
+    idx2 = read("index.html")
+    need_js = ["personalMonthly", "personalOf", "PERSONAL", "pensionTaxRate",
+               "f-fund", "f-ins", "연금소득세", "개인연금저축펀드", "개인연금저축보험",
+               "spFundOn", "spInsOn", "f-split", "f-spfund", "f-spins", "spouseAge"]
+    need_idx = ['id="f-fund"', 'id="f-ins"', 'id="f-fundbal"', 'id="f-fundmon"', 'id="f-fundrate"',
+                'id="f-fundstart"', 'id="f-insbal"', 'id="f-insmon"', 'id="f-insrate"', 'id="f-insstart"',
+                'id="f-split"', 'id="f-spage"', 'id="f-sppension"', 'id="f-spfund"', 'id="f-spins"',
+                'id="f-spfundrate"', 'id="f-spinsrate"',
+                "개인연금저축펀드", "개인연금저축보험", "연금소득세", "배우자(아내)"]
+    miss_js = [t for t in need_js if t not in js2]
+    miss_idx = [t for t in need_idx if t not in idx2]
+    if miss_js or miss_idx:
+        fail("개인연금저축·부부 배선 누락: " + str(miss_js + miss_idx))
+    else:
+        ok("개인연금저축펀드·보험 + 부부(남편/아내) 각각 입력 — 계산 함수·입력 18간·세금 안내 배선 완료")
+
 
 def main():
     static_checks()
@@ -777,8 +818,10 @@ def main():
             ok("범위 밖 값은 답변으로 넘어가지 않음")
         else:
             fail("범위 밖 값이 답변으로 처리됨")
-        chat_q(page, 40)                # 40세
-        has_text(page, "나이 답변 후", ["만 40세", "최소 248만원 · 넉넉하게 350만원"])
+        chat_q(page, 40)                # 본인 40세
+        has_text(page, "배우자 나이 질문", ["배우자(아내)는 올해 몇 살인가요", "배우자 나이로 따로 계산"])
+        chat_q(page, 40)                # 배우자 40세
+        has_text(page, "나이 답변 후", ["배우자 만 40세", "최소 248만원 · 넉넉하게 350만원"])
         chat_q(page, 350)               # 생활비 350만원
         shot(page, "02-chat-mid.png")
         if page.locator(".chat-gloss").count() and "4%씩" in page.inner_text(".chat-gloss"):
@@ -793,7 +836,10 @@ def main():
         chat_q(page, 5000)              # 퇴직금 5,000만원
         has_text(page, "퇴직금 답변 후", ["퇴직금은 어떻게 받을 예정인가요"])
         chat_chip(page, 0)              # 은퇴할 때 한꺼번에
-        chat_q(page, 150)               # 연금 150만원
+        chat_q(page, 150)               # 국민연금 150만원
+        chat_chip(page, 1)              # 배우자 연금은 안 넣어요 (본인만)
+        chat_chip(page, 1)              # 연금저축펀드 없어요 (건너뛰기)
+        chat_chip(page, 1)              # 연금저축보험 없어요 (건너뛰기)
         chat_chip(page, 1)              # 주택연금 안 씀
         page.wait_for_timeout(320)
 
@@ -952,7 +998,7 @@ def main():
         else:
             fail("연금 충당 배지 이상: " + badge)
         cover = page.inner_text("#f-cover-legend").replace("\n", " ")
-        if ("국민·개인연금 " + won(1500000)) in cover and ("모아 둔 돈 " + won(2000000)) in cover:
+        if ("국민연금 " + won(1500000)) in cover and ("모아 둔 돈 " + won(2000000)) in cover:
             ok("연금/퇴직금 충당 비율 바 = " + cover)
         else:
             fail("충당 비율 바 이상: " + cover)
@@ -965,7 +1011,7 @@ def main():
         expect(page, "#f-period", "약 %s 후" % span(m_base), "목표까지 걸리는 시간")
         expect(page, "#f-retire", "만 %d세에 은퇴 가능" % ret_b, "은퇴 가능 나이")
         ctx_line = page.inner_text("#f-hero-ctx")
-        if ctx_line == "부부 2인 · 만 40세 · 한 달 생활비 350만원 · 매년 4%씩 꺼내 쓰기":
+        if ctx_line == "부부 2인 · 본인 만 40세 · 배우자 만 40세 · 한 달 생활비 350만원 · 매년 4%씩 꺼내 쓰기":
             ok("조건 요약 = " + ctx_line)
         else:
             fail("조건 요약 이상: " + ctx_line)
@@ -1130,6 +1176,245 @@ def main():
         expect(page, "#f-target", wonk(p_lump["target"]), "일시금 복귀 목표")
         shot(page, "08-result-severance.png", el="#f-quick")
 
+        note("\n=== 5-2. 개인연금저축펀드 · 개인연금저축보험 ===")
+        if page.locator("#f-fund-body").is_hidden() and page.inner_text("#f-fund-state") == "꺼짐" \
+                and page.locator("#f-ins-body").is_hidden() and page.inner_text("#f-ins-state") == "꺼짐":
+            ok("개인연금저축펀드·보험 기본 = 꺼짐 (계산에서 빠짐)")
+        else:
+            fail("개인연금저축 기본 상태 이상")
+        expect(page, "#f-target", wonk(p_lump["target"]), "개인연금저축 끈 상태 목표")
+
+        # 펀드 켜기 → 적립금·월 수령액 계산
+        page.click("#f-fund")
+        page.wait_for_timeout(320)
+        pot_f, pay_f, months_f = personal_monthly(1000 * MAN, 30 * MAN, 5.5, 65, 40, 20)
+        calc = page.inner_text("#f-fund-calc").replace("\n", " ")
+        note("  펀드 계산: 적립금 %s · 월 %s · %d개월 | 화면: %s" % (wonk(pot_f), won(pay_f), months_f, calc))
+        if page.inner_text("#f-fund-state") == "켜짐" and page.locator("#f-fund-body").is_visible():
+            ok("펀드 토글 켜기 → 입력 4칸·계산 줄 표시")
+        else:
+            fail("펀드 토글 켜기 실패")
+        if ("만 65세부터 20년 동안 매달 " + won(pay_f)) in calc and (wonk(pot_f) in calc):
+            ok("펀드 예상 수령액 = 매달 %s (20년 · 적립금 %s · 독립 재계산 일치)" % (won(pay_f), wonk(pot_f)))
+        else:
+            fail("펀드 수령액 불일치(계산 %s / 적립금 %s): %s" % (won(pay_f), wonk(pot_f), calc))
+        if ("연금 받을 때 내는 세금 3.3%") in calc:
+            ok("펀드 계산 줄에 연금소득세 안내 포함 (70세 전 3.3%%)")
+        else:
+            fail("펀드 연금소득세 안내 없음: " + calc)
+        p_f = fparams(3500000, pension=1500000 + pay_f, sev=50000000, rate=7)
+        expect(page, "#f-target", wonk(p_f["target"]), "펀드 반영 목표(연금 합산)")
+        legend = page.inner_text("#f-cover-legend").replace("\n", " ")
+        if ("연금저축펀드 " + won(pay_f)) in legend:
+            ok("충당 바 범례 = " + legend)
+        else:
+            fail("범례에 연금저축펀드 없음: " + legend)
+        badge = page.inner_text("#f-pension-badge").replace("\n", " ")
+        if ("국민연금 " + won(1500000)) in badge and ("연금저축펀드 " + won(pay_f)) in badge:
+            ok("연금 충당 배지에 펀드 합산 = " + badge)
+        else:
+            fail("배지에 펀드 합산 없음: " + badge)
+
+        # 기대 수익률 직접 입력 → 바로 다시 계산
+        page.fill("#f-fundrate", "7")
+        blur(page)
+        page.wait_for_timeout(250)
+        pot7, pay7, _ = personal_monthly(1000 * MAN, 30 * MAN, 7, 65, 40, 20)
+        calc = page.inner_text("#f-fund-calc").replace("\n", " ")
+        if page.input_value("#f-fundrate") == "7.0" and ("매달 " + won(pay7)) in calc:
+            ok("기대 수익률 7%% → 월 %s (5.5%% 때 %s보다 많음) · 소수 한 자리 표기" % (won(pay7), won(pay_f)))
+        else:
+            fail("수익률 변경 반영 이상: 입력 %r / 화면 %s" % (page.input_value("#f-fundrate"), calc))
+        expect(page, "#f-target", wonk(fparams(3500000, pension=1500000 + pay7, sev=50000000, rate=7)["target"]),
+               "수익률 7% 목표")
+
+        # 받기 시작 나이 변경 → 적립 기간이 짧아져 수령액이 줄어든다
+        page.fill("#f-fundstart", "60")
+        blur(page)
+        page.wait_for_timeout(250)
+        pot60, pay60, _ = personal_monthly(1000 * MAN, 30 * MAN, 7, 60, 40, 20)
+        calc = page.inner_text("#f-fund-calc").replace("\n", " ")
+        if ("만 60세부터 20년 동안 매달 " + won(pay60)) in calc and pay60 < pay7:
+            ok("받기 시작 만 60세 → 월 %s (기간 짧아져 %s보다 적음)" % (won(pay60), won(pay7)))
+        else:
+            fail("시작 나이 변경 반영 이상(계산 %s): %s" % (won(pay60), calc))
+
+        # 범위 초과 안내 + 보정
+        page.fill("#f-fundrate", "15")
+        page.wait_for_timeout(220)
+        msg = page.inner_text("#f-fundrate-msg") if page.locator("#f-fundrate-msg").is_visible() else ""
+        if "0.5% ~ 12.0%" in msg:
+            ok("펀드 수익률 범위 안내 = " + msg)
+        else:
+            fail("펀드 수익률 범위 안내 없음: %r" % msg)
+        blur(page)
+        page.wait_for_timeout(250)
+        if page.input_value("#f-fundrate") == "12.0":
+            ok("범위 밖 값 보정 = 12.0%")
+        else:
+            fail("수익률 보정 실패: " + page.input_value("#f-fundrate"))
+        pay12 = personal_monthly(1000 * MAN, 30 * MAN, 12, 60, 40, 20)[1]
+
+        # 매달 납입액 0원 → 모아 둔 돈만으로 계산
+        page.fill("#f-fundmon", "0")
+        blur(page)
+        page.wait_for_timeout(250)
+        pot0, pay0, _ = personal_monthly(1000 * MAN, 0, 12, 60, 40, 20)
+        calc = page.inner_text("#f-fund-calc").replace("\n", " ")
+        if ("매달 " + won(pay0)) in calc and pay0 < pay12:
+            ok("매달 납입 0원 → 적립액만으로 월 %s" % won(pay0))
+        else:
+            fail("납입 0원 계산 이상(계산 %s): %s" % (won(pay0), calc))
+        page.fill("#f-fundmon", "30")
+        blur(page)
+        page.wait_for_timeout(220)
+
+        # 보험 켜기 → 평생 수령
+        page.click("#f-ins")
+        page.wait_for_timeout(320)
+        pot_i, pay_i, months_i = personal_monthly(1000 * MAN, 20 * MAN, 2.8, 65, 40, 0)
+        calc_i = page.inner_text("#f-ins-calc").replace("\n", " ")
+        if ("만 65세부터 평생 매달 " + won(pay_i)) in calc_i and ("만 90세까지 평생" in calc_i):
+            ok("보험 예상 수령액 = 매달 %s 평생 (만 90세까지 · 적립금 %s)" % (won(pay_i), wonk(pot_i)))
+        else:
+            fail("보험 수령액 불일치(계산 %s): %s" % (won(pay_i), calc_i))
+        if pay_i < pay12:
+            ok("보험 이율 2.8%% → 월 %s로 펀드(12%% · %s)보다 적음 — 보수적 이율 반영" % (won(pay_i), won(pay12)))
+        else:
+            fail("보험이 펀드보다 크게 계산됨")
+        p_both = fparams(3500000, pension=1500000 + pay12 + pay_i, sev=50000000, rate=7)
+        expect(page, "#f-target", wonk(p_both["target"]), "펀드+보험 합산 목표")
+        legend = page.inner_text("#f-cover-legend").replace("\n", " ")
+        if ("연금저축펀드 " + won(pay12)) in legend and ("연금저축보험 " + won(pay_i)) in legend:
+            ok("충당 바에 펀드·보험 동시 표시 = " + legend)
+        else:
+            fail("충당 바에 두 상품이 함께 없음: " + legend)
+
+        # 세율 구간(80세 이상 5.5%)
+        page.fill("#f-fundstart", "80")
+        blur(page)
+        page.wait_for_timeout(250)
+        calc = page.inner_text("#f-fund-calc").replace("\n", " ")
+        if "연금 받을 때 내는 세금 5.5%" in calc:
+            ok("만 80세부터 받으면 연금소득세 5.5% 구간 안내")
+        else:
+            fail("80세 구간 세율 안내 없음: " + calc)
+        page.fill("#f-fundstart", "60")
+        blur(page)
+        page.wait_for_timeout(250)
+        overflow(page, "개인연금저축 조건 조정")
+        shot(page, "40-result-personal-pension.png", el="#f-quick")
+
+        # 둘 다 끄면 원래 목표로 복귀
+        page.fill("#f-fundrate", "5.5")
+        blur(page)
+        page.fill("#f-fundstart", "65")
+        blur(page)
+        page.wait_for_timeout(220)
+        page.click("#f-fund")
+        page.wait_for_timeout(200)
+        page.click("#f-ins")
+        page.wait_for_timeout(300)
+        expect(page, "#f-target", wonk(p_lump["target"]), "개인연금저축 끄면 목표 복귀")
+        if page.inner_text("#f-fund-state") == "꺼짐" and page.inner_text("#f-ins-state") == "꺼짐":
+            ok("두 상품 토글 OFF → 상태 문구 꺼짐")
+        else:
+            fail("토글 OFF 상태 문구 이상")
+
+        note("\n=== 5-3. 부부 각각 입력 — 배우자 나이·국민연금·연금저축 ===")
+        if page.locator("#f-spage-wrap").is_visible() and page.input_value("#f-spage") == "40":
+            ok("부부 2인이면 배우자(아내) 나이 입력이 따로 보인다 (기본 40세)")
+        else:
+            fail("배우자 나이 입력이 보이지 않음")
+        page.fill("#f-spage", "38")
+        blur(page)
+        page.wait_for_timeout(250)
+        if page.input_value("#f-spage") == "38" and "배우자 만 38세" in page.inner_text("#f-hero-ctx"):
+            ok("배우자 나이 38세 → 조건 요약에 반영 = " + page.inner_text("#f-hero-ctx"))
+        else:
+            fail("배우자 나이 변경 반영 이상: %r" % page.inner_text("#f-hero-ctx"))
+
+        page.click("#f-split")
+        page.wait_for_timeout(320)
+        if page.inner_text("#f-split-state") == "켜짐" and page.locator("#f-sp-body").is_visible() \
+                and page.inner_text("#f-pension-lbl") == "본인 국민연금":
+            ok("부부 각각 입력 켜기 → 배우자 입력 구역 표시·본인 라벨 구분")
+        else:
+            fail("부부 각각 입력 토글 이상")
+        p_sp = fparams(3500000, pension=1500000 + 1000000, sev=50000000, rate=7)
+        expect(page, "#f-target", wonk(p_sp["target"]), "배우자 국민연금 100만 합산 목표")
+        badge = page.inner_text("#f-pension-badge").replace("\n", " ")
+        if ("국민연금 " + won(2500000)) in badge:
+            ok("배지 국민연금 = 부부 합계 250만원")
+        else:
+            fail("배지 국민연금 합산 이상: " + badge)
+
+        page.fill("#f-sppension", "130")
+        blur(page)
+        page.wait_for_timeout(250)
+        expect(page, "#f-target", wonk(fparams(3500000, pension=1500000 + 1300000, sev=50000000, rate=7)["target"]),
+               "배우자 국민연금 130만 목표")
+        page.fill("#f-sppension", "100")
+        blur(page)
+        page.wait_for_timeout(220)
+
+        # 배우자 연금저축펀드 → 배우자 나이(38세)로 따로 계산
+        page.click("#f-spfund")
+        page.wait_for_timeout(320)
+        pot_s, pay_s, _ = personal_monthly(1000 * MAN, 30 * MAN, 5.5, 65, 38, 20)
+        calc = page.inner_text("#f-spfund-calc").replace("\n", " ")
+        if ("만 65세부터 20년 동안 매달 " + won(pay_s)) in calc and wonk(pot_s) in calc:
+            ok("배우자 펀드 = 월 %s (배우자 만 38세 기준·적립금 %s)" % (won(pay_s), wonk(pot_s)))
+        else:
+            fail("배우자 펀드 계산 불일치(계산 %s): %s" % (won(pay_s), calc.replace("\n", " ")))
+
+        # 본인 펀드까지 켜면 한 달 연금에는 둘을 합쳐 반영
+        page.click("#f-fund")
+        page.wait_for_timeout(320)
+        pot_m, pay_m, _ = personal_monthly(1000 * MAN, 30 * MAN, 5.5, 65, 40, 20)
+        legend = page.inner_text("#f-cover-legend").replace("\n", " ")
+        if ("연금저축펀드 " + won(pay_m + pay_s)) in legend:
+            ok("본인·배우자 펀드 합계 = %s 로 범례 표시" % won(pay_m + pay_s))
+        else:
+            fail("펀드 합산 범례 이상: " + legend)
+        expect(page, "#f-target", wonk(fparams(3500000, pension=1500000 + 1000000 + pay_m + pay_s, sev=50000000, rate=7)["target"]),
+               "부부 연금 합산 목표")
+
+        # 배우자 보험 — 시작 나이를 70세로 바꾸면 세율 4.4%·수령액이 달라진다
+        page.click("#f-spins")
+        page.wait_for_timeout(300)
+        pot_i, pay_i, _ = personal_monthly(1000 * MAN, 20 * MAN, 2.8, 65, 38, 0)
+        if ("만 65세부터 평생 매달 " + won(pay_i)) in page.inner_text("#f-spins-calc").replace("\n", " "):
+            ok("배우자 보험 = 월 %s 평생" % won(pay_i))
+        else:
+            fail("배우자 보험 계산 이상: " + page.inner_text("#f-spins-calc"))
+        page.fill("#f-spinsstart", "70")
+        blur(page)
+        page.wait_for_timeout(300)
+        pay_i70 = personal_monthly(1000 * MAN, 20 * MAN, 2.8, 70, 38, 0)[1]
+        calc = page.inner_text("#f-spins-calc").replace("\n", " ")
+        if ("만 70세부터 평생 매달 " + won(pay_i70)) in calc and "세금 4.4%" in calc and pay_i70 > pay_i:
+            ok("배우자 보험 시작 70세 → 월 %s (70대 세율 4.4%%)" % won(pay_i70))
+        else:
+            fail("배우자 보험 시작 나이·세율 반영 이상: " + calc)
+        overflow(page, "부부 각각 입력")
+        shot(page, "41-result-couple.png", el="#f-quick")
+
+        # 모두 끄고 split 끄면 원래대로
+        page.click("#f-fund")
+        page.wait_for_timeout(180)
+        page.click("#f-spfund")
+        page.wait_for_timeout(180)
+        page.click("#f-spins")
+        page.wait_for_timeout(180)
+        page.click("#f-split")
+        page.wait_for_timeout(320)
+        expect(page, "#f-target", wonk(p_lump["target"]), "부부 각각 입력 끄면 목표 복귀")
+        if page.locator("#f-sp-body").is_hidden() and page.inner_text("#f-pension-lbl") == "국민연금":
+            ok("배우자 구역 닫힘·본인 라벨 복귀")
+        else:
+            fail("부부 각각 입력 끄기 이상")
+
         note("\n=== 6. 결과 화면 인라인 숫자 입력 · 검증 ===")
         page.fill("#f-living", "")
         page.locator("#f-living").press_sequentially("1a2b3c")
@@ -1265,6 +1550,7 @@ def main():
         # 주택연금 포함 경로 (집값·나이 질문 + 월지급금 요약 말풍선 + 마지막 역산 카드)
         chat_chip(page, 1)
         chat_q(page, 45)
+        chat_num(page, 43)              # 배우자 43세
         chat_num(page, 300)
         chat_chip(page, 2)              # 30년에 나눠 쓰기
         chat_q(page, 3)                 # 이자 3%
@@ -1272,7 +1558,10 @@ def main():
         chat_chip(page, 0)              # 안전하게 4%
         chat_chip(page, 0)              # 물가 반영
         chat_q(page, 0)                 # 퇴직금 생략(0원)
-        chat_q(page, 150)               # 연금 150만원
+        chat_q(page, 150)               # 국민연금 150만원
+        chat_chip(page, 1)              # 배우자 연금은 안 넣어요 (본인만)
+        chat_chip(page, 1)              # 연금저축펀드 없어요
+        chat_chip(page, 1)              # 연금저축보험 없어요
         chat_chip(page, 0)              # 주택연금 써 볼게요
         page.wait_for_timeout(200)
         has_text(page, "주택연금 경로", ["집값은 얼마 정도예요", "12억 이하"])
@@ -1954,6 +2243,7 @@ def main():
         page.wait_for_timeout(300)
         chat_chip(page, 1)
         chat_q(page, 40)
+        chat_q(page, 40)                # 배우자 40세
         chat_q(page, 350)
         chat_chip(page, 1)
         page.fill("#f-chat-num", "50000")
@@ -1963,7 +2253,10 @@ def main():
         chat_chip(page, 0)
         chat_q(page, 0)
         chat_q(page, 150)
-        chat_chip(page, 1)
+        chat_chip(page, 1)              # 배우자 연금은 본인만
+        chat_chip(page, 1)              # 연금저축펀드 없어요
+        chat_chip(page, 1)              # 연금저축보험 없어요
+        chat_chip(page, 1)              # 주택연금 안 씀
         page.wait_for_timeout(320)
         d_big = page.inner_text(".need-num")
         d_basis = page.inner_text(".need-basis")
@@ -1986,6 +2279,9 @@ def main():
         page.fill("#f-chat-num", "58")
         page.click("#f-chat-send")
         page.wait_for_timeout(240)
+        page.fill("#f-chat-num", "55")          # 배우자 55세
+        page.click("#f-chat-send")
+        page.wait_for_timeout(240)
         page.fill("#f-chat-num", "3000")
         page.click("#f-chat-send")
         page.wait_for_timeout(240)
@@ -1995,7 +2291,10 @@ def main():
         chat_chip(page, 0)
         chat_q(page, 0)
         chat_q(page, 0)
-        chat_chip(page, 1)
+        chat_chip(page, 1)              # 배우자 연금은 본인만
+        chat_chip(page, 1)              # 연금저축펀드 없어요
+        chat_chip(page, 1)              # 연금저축보험 없어요
+        chat_chip(page, 1)              # 주택연금 안 씀
         page.wait_for_timeout(340)
         c_big = page.inner_text(".need-num")
         c_basis = page.inner_text(".need-basis")
@@ -2245,6 +2544,127 @@ def main():
             ok("ETF 프리셋 → etf_mix_apply · 실험실 전환/시작 → lab_crash_run 기록")
 
         tp.close()
+
+        note("\n=== 22. 챗봇 — 개인연금저축펀드·보험 입력 경로 ===")
+        cp = ctx.new_page()
+        cp.on("pageerror", lambda e: page_errors.append("personal-chat: " + str(e)))
+        cp.goto("http://127.0.0.1:%d/index.html" % PORT, wait_until="load")
+        cp.wait_for_timeout(320)
+        cp.click('[data-path="full"]')
+        cp.wait_for_timeout(280)
+        chat_chip(cp, 1)                 # 부부 2인
+        chat_q(cp, 40)
+        chat_num(cp, 38)                 # 배우자 38세
+        chat_q(cp, 350)
+        chat_chip(cp, 1)                 # 4%씩
+        chat_q(cp, 5000)
+        chat_chip(cp, 1)                 # 7%
+        chat_chip(cp, 0)                 # 물가 반영
+        chat_q(cp, 0)                    # 퇴직금 생략
+        chat_q(cp, 150)                  # 국민연금
+        has_text(cp, "배우자 연금 질문", ["배우자(아내) 연금도 각각 넣어 볼까요", "합쳐서"])
+        chat_chip(cp, 1)                 # 본인만 볼게요
+        cp.wait_for_timeout(220)
+        has_text(cp, "개인연금저축펀드 질문", ["개인연금저축펀드도 갖고 계신가요", "건너뛰어도 돼요"])
+        chips = [c.inner_text().replace("\n", " ") for c in cp.query_selector_all("#f-dock .chat-chip")]
+        if len(chips) == 2 and chips[0].startswith("갖고 있어요") and chips[1].startswith("없어요"):
+            ok("펀드 질문 = 갖고 있어요 / 없어요(건너뛰기) 칩 2개")
+        else:
+            fail("펀드 질문 칩 이상: " + str(chips))
+        chat_chip(cp, 0)                 # 갖고 있어요
+        has_text(cp, "펀드 적립액 질문", ["지금 모여 있는 돈"])
+        chat_num(cp, 2000)
+        has_text(cp, "펀드 납입액 질문", ["얼마씩 넣고 계신가요"])
+        chat_num(cp, 40)
+        pot_c, pay_c, _ = personal_monthly(2000 * MAN, 40 * MAN, 5.5, 65, 40, 20)
+        lt = log_text(cp)
+        if ("매달 약 " + won(pay_c) + "씩") in lt and "한 해 5.5%씩" in lt and "결과 화면에서" in lt:
+            ok("펀드 입력 후 요약 말풍선 = 매달 약 %s (기대 수익률·변경 안내 포함)" % won(pay_c))
+        else:
+            fail("펀드 요약 말풍선 이상: " + lt[-260:])
+        has_text(cp, "개인연금저축보험 질문", ["개인연금저축보험은요", "평생"])
+        chat_chip(cp, 1)                 # 보험 없어요
+        cp.wait_for_timeout(220)
+        has_text(cp, "주택연금 질문 이어짐", ["주택연금도 써 볼까요"])
+        chat_chip(cp, 1)                 # 주택연금 안 씀
+        cp.wait_for_timeout(260)
+        cp.click('[data-need="use"]')
+        cp.wait_for_timeout(260)
+        cp.click("#f-see-result")
+        cp.wait_for_timeout(380)
+        if cp.inner_text("#f-fund-state") == "켜짐" and cp.inner_text("#f-ins-state") == "꺼짐":
+            ok("대화에서 입력한 펀드만 켜져 있음 (보험은 건너뜀)")
+        else:
+            fail("대화 입력 결과 토글 상태 이상")
+        p_c = fparams(3500000, pension=1500000 + pay_c, rate=7)
+        expect(cp, "#f-target", wonk(p_c["target"]), "챗봇 입력값 반영 목표")
+        if cp.input_value("#f-fundrate") == "5.5" and cp.input_value("#f-fundstart") == "65":
+            ok("챗봇 경로는 기본값(한 해 5.5% · 만 65세부터)을 그대로 쓰고 결과 화면에서 바꿀 수 있음")
+        else:
+            fail("챗봇 기본값 이상: %s%% / %s세" % (cp.input_value("#f-fundrate"), cp.input_value("#f-fundstart")))
+        if cp.inner_text("#f-split-state") == "꺼짐" and cp.input_value("#f-spage") == "38":
+            ok("배우자 나이(38세)는 기억되고, 부부 각각 입력은 꺼진 상태로 결과 진입")
+        else:
+            fail("배우자 나이/부부 입력 상태 이상")
+        cp.close()
+
+        note("\n=== 23. 챗봇 — 부부 각각(본인·배우자) 연금 입력 경로 ===")
+        dp = ctx.new_page()
+        dp.on("pageerror", lambda e: page_errors.append("couple-chat: " + str(e)))
+        dp.goto("http://127.0.0.1:%d/index.html" % PORT, wait_until="load")
+        dp.wait_for_timeout(320)
+        dp.click('[data-path="full"]')
+        dp.wait_for_timeout(280)
+        chat_chip(dp, 1)                 # 부부 2인
+        chat_num(dp, 42)                 # 본인 42세
+        chat_num(dp, 39)                 # 배우자 39세
+        chat_q(dp, 350)                  # 생활비
+        chat_chip(dp, 1)                 # 4%씩
+        chat_q(dp, 5000)                 # 모아 둔 돈
+        chat_chip(dp, 1)                 # 7%
+        chat_chip(dp, 0)                 # 물가
+        chat_q(dp, 0)                    # 퇴직금 없음
+        chat_q(dp, 150)                  # 본인 국민연금
+        chat_chip(dp, 0)                 # 부부 각각 넣을게요
+        dp.wait_for_timeout(240)
+        has_text(dp, "배우자 국민연금 질문", ["배우자(아내) 국민연금"])
+        chat_q(dp, 100)                  # 배우자 국민연금 100만
+        chat_chip(dp, 1)                 # 본인 펀드 없어요
+        chat_chip(dp, 1)                 # 본인 보험 없어요
+        has_text(dp, "배우자 펀드 질문", ["배우자(아내)는 개인연금저축펀드를 갖고 계신가요"])
+        chat_chip(dp, 0)                 # 배우자 펀드 있어요
+        chat_num(dp, 1000)
+        chat_num(dp, 20)
+        pot_d, pay_d, _ = personal_monthly(1000 * MAN, 20 * MAN, 5.5, 65, 39, 20)
+        lt = log_text(dp)
+        if ("배우자(아내)는 만 65세부터 20년 동안" in lt) and ("매달 약 " + won(pay_d) + "씩") in lt:
+            ok("배우자 펀드 요약 말풍선 = 월 %s (배우자 나이 39세 기준)" % won(pay_d))
+        else:
+            fail("배우자 펀드 말풍선 이상: " + lt[-240:])
+        chat_chip(dp, 1)                 # 배우자 보험 없어요
+        dp.wait_for_timeout(220)
+        chat_chip(dp, 1)                 # 주택연금 안 씀
+        dp.wait_for_timeout(260)
+        dp.click('[data-need="use"]')
+        dp.wait_for_timeout(280)
+        dp.click("#f-see-result")
+        dp.wait_for_timeout(400)
+        if dp.inner_text("#f-split-state") == "켜짐" and dp.locator("#f-sp-body").is_visible() \
+                and dp.input_value("#f-spage") == "39" and dp.input_value("#f-sppension") == "100" \
+                and dp.inner_text("#f-spfund-state") == "켜짐":
+            ok("챗봇 입력값이 결과 화면에 그대로 (배우자 39세·국민연금 100만·펀드 켜짐)")
+        else:
+            fail("부부 각각 챗봇 입력 결과 반영 이상")
+        p_d = fparams(3500000, pension=1500000 + 1000000 + pay_d, rate=7)
+        expect(dp, "#f-target", wonk(p_d["target"]), "부부 각각 챗봇 목표(본인+배우자 연금 합산)")
+        legend_d = dp.inner_text("#f-cover-legend").replace("\n", " ")
+        if ("국민연금 " + won(2500000)) in legend_d and ("연금저축펀드 " + won(pay_d)) in legend_d:
+            ok("본인 국민연금 150만 + 배우자 100만이 합산되어 충당 바에 표시 = " + legend_d)
+        else:
+            fail("부부 합산 범례 이상: " + legend_d)
+        overflow(dp, "부부 각각 입력 결과")
+        shot(dp, "42-chat-couple.png", el=".free-hero")
+        dp.close()
 
         note("\n=== 19. 콘솔/페이지 에러 ===")
         if page_errors:

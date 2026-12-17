@@ -200,7 +200,9 @@
          · 30년에 나눠 쓰기 = 30년(360개월) 원리금 소진 현재가치
      - 마지막 문항은 "목표까지 한 달에 얼마면 될까" 역산 추천값 카드
          M = (T − A(1+r)^N) · r / ((1+r)^N − 1)   ← fNeedMonthly()
-     - 연금 = 국민·개인연금 + 주택연금(HF 2026.3.1 표 2차원 보간) + 퇴직금(÷240)
+     - 연금 = 국민연금 + 개인연금저축(펀드·보험) + 주택연금(HF 2026.3.1 표 2차원 보간) + 퇴직금(÷240)
+        · 개인연금저축펀드 = 지금 적립액·매달 납입액을 기대 수익률로 굴려 20년 나눠 받기
+        · 개인연금저축보험 = 같은 방식으로 굴리되 보수적 이율로 만 90세까지 평생 받기
      - 퇴직금 일시금 = 은퇴 시점 가용 자산에 합산 (= 투자로 채울 금액에서 차감)
      - 결과 화면: 필요한 돈 · 은퇴 나이 · 모자란 생활비 · 쉬운 해설 · 차트 · 순위
      ========================================================= */
@@ -209,6 +211,86 @@
   var MAN = 10000;                       /* 입력 단위 = 만원 */
   var PENSION_AGE = 65;                  /* 국민연금 개시 만 65세 */
   var BASE_YEAR = 2026;
+
+  /* ---------------- 개인연금저축 — 펀드 · 보험 ----------------
+     이름은 비슷하지만 굴리는 방식이 달라서 따로 계산한다.
+       · 개인연금저축펀드 : 내가 고른 펀드·ETF로 굴린다. 기대 수익률이 높은 대신
+                            원금이 줄 수 있어서, 모은 돈을 20년에 나눠 받는 것으로 본다.
+       · 개인연금저축보험 : 보험사가 공시이율로 굴린다. 수익률은 낮지만(연 2~3%대)
+                            원금 손실이 거의 없고 평생 받는 구조라 만 90세까지 받는 것으로 본다.
+     둘 다 지금 나이부터 받기 시작 나이까지 매달 같은 금액을 넣는다고 가정하고,
+     받는 동안에도 같은 이율로 굴러간다고 보고 매달 같은 금액을 나눠 받는 식으로 계산한다.
+       적립금 = B(1+r)^n + M((1+r)^n − 1)/r        (r = 월 이율, n = 납입 개월)
+       월 수령액 = 적립금 × r / (1 − (1+r)^−n)      (받는 기간 n개월) */
+  var PERSONAL = {
+    fund: {
+      id: 'fund', name: '개인연금저축펀드', short: '연금저축펀드', emoji: '📈',
+      rateDef: 5.5, rateMin: 0.5, rateMax: 12,
+      balDef: 1000 * MAN, monthlyDef: 30 * MAN,
+      payoutYears: 20,
+      tag: '투자형 · 수익률 높고 원금이 줄 수 있어요',
+      note: '모은 돈을 20년 동안 나눠 받는 것으로 계산'
+    },
+    ins: {
+      id: 'ins', name: '개인연금저축보험', short: '연금저축보험', emoji: '🛡️',
+      rateDef: 2.8, rateMin: 1, rateMax: 6,
+      balDef: 1000 * MAN, monthlyDef: 20 * MAN,
+      payoutYears: 0,                 /* 0 = 평생(만 90세까지) */
+      tag: '보장형 · 이율은 낮지만 평생 받아요',
+      note: '만 90세까지 평생 받는 것으로 계산'
+    }
+  };
+  var PERSONAL_END_AGE = 90;
+
+  /* 연금소득세(지방소득세 포함) — 받기 시작하는 나이에 따라 세율이 다르다 */
+  function pensionTaxRate(startAge) {
+    if (startAge >= 80) return 5.5;
+    if (startAge >= 70) return 4.4;
+    return 3.3;
+  }
+
+  /* 개인연금저축 한 상품의 예상 월 수령액(세전)
+     cfg = { balance(원), monthly(원), rate(%), start(세), age(세), years(0=평생) } */
+  function personalMonthly(cfg) {
+    var start = Math.max(cfg.start, cfg.age);        /* 이미 지났으면 지금부터 받는 것으로 */
+    var n = Math.max(0, Math.round((start - cfg.age) * 12));
+    var r = (cfg.rate / 100) / 12;
+    var bal = Math.max(0, cfg.balance);
+    var mon = Math.max(0, cfg.monthly);
+    var pot;
+    if (n <= 0) pot = bal;
+    else if (r > 0) pot = bal * Math.pow(1 + r, n) + mon * (Math.pow(1 + r, n) - 1) / r;
+    else pot = bal + mon * n;
+    var months = cfg.years > 0 ? Math.round(cfg.years * 12)
+      : Math.max(12, (PERSONAL_END_AGE - start) * 12);
+    var pay = pot <= 0 ? 0 : (r > 0 ? pot * r / (1 - Math.pow(1 + r, -months)) : pot / months);
+    var tax = pensionTaxRate(start);
+    return {
+      start: start, months: months, years: months / 12, pot: pot,
+      monthly: pay, tax: tax, net: pay * (1 - tax / 100)
+    };
+  }
+
+  /* 부부 각각 입력할 때 누구의 값인지 — who: 'me'(본인·남편) / 'sp'(배우자·아내) */
+  function whoOf(who) { return who === 'sp' ? 'sp' : 'me'; }
+
+  /* 상품 설정 + 지금 입력값 → personalMonthly 결과 (본인·배우자 각각) */
+  function personalOf(prod, c, who) {
+    var w = whoOf(who);
+    var isFund = prod.id === 'fund';
+    var on = w === 'sp'
+      ? (isFund ? c.spFundOn : c.spInsOn)
+      : (isFund ? c.fundOn : c.insOn);
+    if (!on) return null;
+    return personalMonthly({
+      balance: w === 'sp' ? (isFund ? c.spFundBal : c.spInsBal) : (isFund ? c.fundBal : c.insBal),
+      monthly: w === 'sp' ? (isFund ? c.spFundMonthly : c.spInsMonthly) : (isFund ? c.fundMonthly : c.insMonthly),
+      rate: w === 'sp' ? (isFund ? c.spFundRate : c.spInsRate) : (isFund ? c.fundRate : c.insRate),
+      start: w === 'sp' ? (isFund ? c.spFundStart : c.spInsStart) : (isFund ? c.fundStart : c.insStart),
+      age: w === 'sp' ? c.spouseAge : c.age,
+      years: prod.payoutYears
+    });
+  }
 
   /* ---------------- 가구 구성 · 나이 → 권장 노후 생활비 ----------------
      2025 KB골든라이프 보고서(부부 최소 248·적정 350만원)
@@ -305,21 +387,64 @@
     severance: { min: 0, max: 100000, step: 500 },
     houseprice: { min: 0, max: 200000, step: 5000 },
     houseage: { min: 55, max: 80, step: 1 },
-    age: { min: 20, max: 75, step: 1 }
+    age: { min: 20, max: 75, step: 1 },
+    fundbal: { min: 0, max: 100000, step: 100 },
+    fundmon: { min: 0, max: 500, step: 5 },
+    fundrate: { min: 0.5, max: 12, step: 0.1, dec: true },
+    fundstart: { min: 55, max: 80, step: 1 },
+    insbal: { min: 0, max: 100000, step: 100 },
+    insmon: { min: 0, max: 500, step: 5 },
+    insrate: { min: 1, max: 6, step: 0.1, dec: true },
+    insstart: { min: 55, max: 80, step: 1 },
+    spage: { min: 20, max: 85, step: 1 },
+    sppension: { min: 0, max: 1500, step: 10 },
+    spfundbal: { min: 0, max: 100000, step: 100 },
+    spfundmon: { min: 0, max: 500, step: 5 },
+    spfundrate: { min: 0.5, max: 12, step: 0.1, dec: true },
+    spfundstart: { min: 55, max: 80, step: 1 },
+    spinsbal: { min: 0, max: 100000, step: 100 },
+    spinsmon: { min: 0, max: 500, step: 5 },
+    spinsrate: { min: 1, max: 6, step: 0.1, dec: true },
+    spinsstart: { min: 55, max: 80, step: 1 }
   };
   var FIELD_IDS = {
     living: 'f-living', asset: 'f-asset', monthly: 'f-monthly',
     pension: 'f-pension', severance: 'f-severance',
-    houseprice: 'f-houseprice', houseage: 'f-houseage', age: 'f-age'
+    houseprice: 'f-houseprice', houseage: 'f-houseage', age: 'f-age',
+    fundbal: 'f-fundbal', fundmon: 'f-fundmon', fundrate: 'f-fundrate', fundstart: 'f-fundstart',
+    insbal: 'f-insbal', insmon: 'f-insmon', insrate: 'f-insrate', insstart: 'f-insstart',
+    spage: 'f-spage', sppension: 'f-sppension',
+    spfundbal: 'f-spfundbal', spfundmon: 'f-spfundmon', spfundrate: 'f-spfundrate', spfundstart: 'f-spfundstart',
+    spinsbal: 'f-spinsbal', spinsmon: 'f-spinsmon', spinsrate: 'f-spinsrate', spinsstart: 'f-spinsstart'
   };
   var MSG_IDS = {
     living: 'f-living-msg', asset: 'f-asset-msg', monthly: 'f-monthly-msg',
     pension: 'f-pension-msg', severance: 'f-severance-msg',
-    houseprice: 'f-houseprice-msg', houseage: 'f-houseage-msg', age: 'f-age-msg'
+    houseprice: 'f-houseprice-msg', houseage: 'f-houseage-msg', age: 'f-age-msg',
+    fundbal: 'f-fundbal-msg', fundmon: 'f-fundmon-msg', fundrate: 'f-fundrate-msg', fundstart: 'f-fundstart-msg',
+    insbal: 'f-insbal-msg', insmon: 'f-insmon-msg', insrate: 'f-insrate-msg', insstart: 'f-insstart-msg',
+    spage: 'f-spage-msg', sppension: 'f-sppension-msg',
+    spfundbal: 'f-spfundbal-msg', spfundmon: 'f-spfundmon-msg', spfundrate: 'f-spfundrate-msg', spfundstart: 'f-spfundstart-msg',
+    spinsbal: 'f-spinsbal-msg', spinsmon: 'f-spinsmon-msg', spinsrate: 'f-spinsrate-msg', spinsstart: 'f-spinsstart-msg'
   };
+  /* 입력 키 → F 안의 값 이름 (금액은 원 단위로 저장, 이율·나이는 숫자 그대로) */
+  var MODEL_OF = {
+    living: 'living', asset: 'asset', monthly: 'monthly', pension: 'pension', severance: 'severance',
+    houseprice: 'housePrice', houseage: 'houseAge', age: 'age',
+    fundbal: 'fundBal', fundmon: 'fundMonthly', fundrate: 'fundRate', fundstart: 'fundStart',
+    insbal: 'insBal', insmon: 'insMonthly', insrate: 'insRate', insstart: 'insStart',
+    spage: 'spouseAge', sppension: 'spPension',
+    spfundbal: 'spFundBal', spfundmon: 'spFundMonthly', spfundrate: 'spFundRate', spfundstart: 'spFundStart',
+    spinsbal: 'spInsBal', spinsmon: 'spInsMonthly', spinsrate: 'spInsRate', spinsstart: 'spInsStart'
+  };
+  var PLAIN_KEYS = { age: 1, houseage: 1, fundstart: 1, insstart: 1, fundrate: 1, insrate: 1,
+    spage: 1, spfundstart: 1, spinsstart: 1, spfundrate: 1, spinsrate: 1 };
   var FIELD_OF = {};
   Object.keys(FIELD_IDS).forEach(function (k) { FIELD_OF[FIELD_IDS[k]] = k; });
-  var FIELD_ORDER = ['living', 'asset', 'monthly', 'pension', 'severance', 'houseprice', 'houseage', 'age'];
+  var FIELD_ORDER = ['living', 'asset', 'monthly', 'pension', 'severance', 'houseprice', 'houseage', 'age',
+    'fundbal', 'fundmon', 'fundrate', 'fundstart', 'insbal', 'insmon', 'insrate', 'insstart',
+    'spage', 'sppension', 'spfundbal', 'spfundmon', 'spfundrate', 'spfundstart',
+    'spinsbal', 'spinsmon', 'spinsrate', 'spinsstart'];
 
   var F = {
     hh: 'couple', age: 40,
@@ -327,6 +452,15 @@
     asset: 5000 * MAN, monthly: 100 * MAN, rate: 7, infl: true,
     severance: 0, sevMode: 'lump', pension: 150 * MAN,
     housingOn: false, housePrice: 70000 * MAN, houseAge: 60,
+    fundOn: false, fundBal: PERSONAL.fund.balDef, fundMonthly: PERSONAL.fund.monthlyDef,
+    fundRate: PERSONAL.fund.rateDef, fundStart: 65,
+    insOn: false, insBal: PERSONAL.ins.balDef, insMonthly: PERSONAL.ins.monthlyDef,
+    insRate: PERSONAL.ins.rateDef, insStart: 65,
+    spouseAge: 40, split: false, spPension: 100 * MAN,
+    spFundOn: false, spFundBal: PERSONAL.fund.balDef, spFundMonthly: PERSONAL.fund.monthlyDef,
+    spFundRate: PERSONAL.fund.rateDef, spFundStart: 65,
+    spInsOn: false, spInsBal: PERSONAL.ins.balDef, spInsMonthly: PERSONAL.ins.monthlyDef,
+    spInsRate: PERSONAL.ins.rateDef, spInsStart: 65,
     retAge: 65                                  /* 역산 추천값 기준 나이 */
   };
 
@@ -339,6 +473,14 @@
     quick: {
       title: '조건 바꿔 보기',
       body: '대화에서 넣은 조건을 결과 화면에서 바로 바꿔 볼 수 있어요. 꺼내 쓰는 방법을 바꾸면 필요한 돈이 바로 다시 계산되고, 생활비·매달 넣는 돈·연금·퇴직금·주택연금도 바로 반영돼요.\n\n퇴직금을 ‘은퇴할 때 한꺼번에’로 고르면 은퇴하는 순간 돈이 더해져서 은퇴 시기가 앞당겨져요. ‘매달 나눠서(20년)’로 고르면 퇴직금 ÷ 240개월이 매달 연금처럼 더해져요.'
+    },
+    split: {
+      title: '부부 각각 넣으면 뭐가 달라지나요',
+      body: '켜면 <b>본인(남편)</b>과 <b>배우자(아내)</b>의 국민연금·연금저축펀드·연금저축보험을 따로 넣고, 한 달 연금을 <b>둘을 합쳐서</b> 계산해요. 은퇴 후 생활비는 두 사람이 함께 쓰는 돈이니까 합계로 보는 게 맞아요.\n\n배우자 연금은 배우자 나이와 배우자가 받기 시작하는 나이로 따로 계산해요. 그래서 남편과 아내의 받기 시작 시점이 달라도 각자 맞게 계산돼요.\n\n1인 가구로 고르면 이 설정은 저절로 사라져요. 부부라도 아내 연금을 모르거나 넣기 번거로우면 <b>본인만</b>으로 두고 나중에 켜면 돼요.'
+    },
+    personal: {
+      title: '연금저축펀드와 연금저축보험, 뭐가 다른가요',
+      body: '· 개인연금저축펀드 — 내가 고른 펀드·ETF로 굴려요. 기대 수익률이 높은 대신 원금이 줄 수 있어요. 여기서는 모은 돈을 20년 동안 나눠 받는다고 보고 계산해요.\n\n· 개인연금저축보험 — 보험사가 공시이율로 굴려요. 수익률은 낮지만(연 2~3%대) 원금 손실이 거의 없고 평생 받는 구조라, 만 90세까지 받는다고 보고 계산해요.\n\n둘 다 만 55세부터 받을 수 있고, 받을 때는 연금소득세가 붙어요 — 70세 전 3.3%, 70대 4.4%, 80세 이상 5.5%(지방소득세 포함). 위 숫자는 세금을 빼기 전 금액이고, 세후 금액도 함께 보여 드려요.\n\n현재 적립액과 매달 넣는 돈, 기대 수익률, 받기 시작 나이를 바꾸면 바로 다시 계산돼요.'
     },
     rank: {
       title: '상위 %는 어떻게 비교했나요',
@@ -415,7 +557,16 @@
       divRate: F.divRate, depRate: F.depRate,
       asset: F.asset, monthly: F.monthly, rate: F.rate, infl: F.infl,
       severance: F.severance, sevMode: F.sevMode, pension: F.pension,
-      housingOn: F.housingOn, housePrice: F.housePrice, houseAge: F.houseAge
+      housingOn: F.housingOn, housePrice: F.housePrice, houseAge: F.houseAge,
+      fundOn: F.fundOn, fundBal: F.fundBal, fundMonthly: F.fundMonthly,
+      fundRate: F.fundRate, fundStart: F.fundStart,
+      insOn: F.insOn, insBal: F.insBal, insMonthly: F.insMonthly,
+      insRate: F.insRate, insStart: F.insStart,
+      spouseAge: F.spouseAge, split: F.split, spPension: F.spPension,
+      spFundOn: F.spFundOn, spFundBal: F.spFundBal, spFundMonthly: F.spFundMonthly,
+      spFundRate: F.spFundRate, spFundStart: F.spFundStart,
+      spInsOn: F.spInsOn, spInsBal: F.spInsBal, spInsMonthly: F.spInsMonthly,
+      spInsRate: F.spInsRate, spInsStart: F.spInsStart
     };
     if (o) { for (var k in o) { if (o.hasOwnProperty(k)) c[k] = o[k]; } }
     return c;
@@ -426,7 +577,23 @@
     var annual = c.infl ? (1 + nominal) / (1 + INFL) - 1 : nominal;
     var housingMonthly = c.housingOn ? HF.monthly(c.housePrice, c.houseAge) * 1000 : 0;
     var sevMonthly = (c.severance > 0 && c.sevMode === 'monthly') ? c.severance / 240 : 0;
-    var pension = c.pension + housingMonthly + sevMonthly;
+    var fundM = personalOf(PERSONAL.fund, c);
+    var insM = personalOf(PERSONAL.ins, c);
+    var split = !!(c.split && c.hh !== 'single');
+    var spFund = split ? personalOf(PERSONAL.fund, c, 'sp') : null;
+    var spIns = split ? personalOf(PERSONAL.ins, c, 'sp') : null;
+    var baseSp = split ? Math.max(0, c.spPension) : 0;
+    var fund = (fundM || spFund) ? {
+      monthly: (fundM ? fundM.monthly : 0) + (spFund ? spFund.monthly : 0),
+      pot: (fundM ? fundM.pot : 0) + (spFund ? spFund.pot : 0)
+    } : null;
+    var ins = (insM || spIns) ? {
+      monthly: (insM ? insM.monthly : 0) + (spIns ? spIns.monthly : 0),
+      pot: (insM ? insM.pot : 0) + (spIns ? spIns.pot : 0)
+    } : null;
+    var personal = (fund ? fund.monthly : 0) + (ins ? ins.monthly : 0);
+    var pensionBase = c.pension + baseSp;
+    var pension = pensionBase + personal + housingMonthly + sevMonthly;
     var need = Math.max(0, c.living - pension);
     var rule = c.mode;
     var rate = rule === 'div' ? c.divRate : (rule === 'dep' ? c.depRate : 4);
@@ -448,7 +615,13 @@
       lump: lump,
       need: need,
       pension: pension,
-      pensionBase: c.pension,
+      pensionBase: pensionBase,
+      personal: personal,
+      fund: fund,
+      ins: ins,
+      split: split,
+      me: { base: c.pension, fund: fundM, ins: insM },
+      sp: split ? { base: baseSp, fund: spFund, ins: spIns, fundOn: !!c.spFundOn, insOn: !!c.spInsOn } : null,
       housingMonthly: housingMonthly,
       sevMonthly: sevMonthly,
       annual: annual,
@@ -634,6 +807,19 @@
   var PATH = 'full';                        /* 'full' 전체 질문 · 'quick' 3개만 */
   var NEED = { manual: false };
 
+  /* 채팅 말풍선 — 개인연금저축 한 상품의 예상 수령액 요약 (본인·배우자 공통) */
+  function personalSay(prod, res, who, rate) {
+    var whoTxt = who === 'sp' ? '배우자(아내)' : '본인';
+    if (!res || res.monthly <= 0) {
+      return whoTxt + '는 아직 넣은 돈이 없어서 <b>0원</b>으로 볼게요.<br><i>결과 화면에서 언제든 채울 수 있어요.</i>';
+    }
+    var period = protYears(prod);
+    return whoTxt + '는 만 ' + res.start + '세부터 ' + period + ' <b>매달 약 ' + won(res.monthly) + '씩</b> 받을 수 있겠어요 (세전).' +
+      '<br><i>한 해 ' + rate.toFixed(1) + '%씩 늘어난다고 보고 계산 · 연금 받을 때 내는 세금 ' + res.tax +
+      '%를 빼면 약 ' + won(res.net) + ' · 결과 화면에서 수익률과 받기 시작 나이를 바꿀 수 있어요.</i>';
+  }
+  function protYears(prod) { return prod.payoutYears > 0 ? prod.payoutYears + '년 동안' : '평생'; }
+
   var QS = [
     {
       id: 'hh', kind: 'chips',
@@ -657,6 +843,17 @@
       apply: function (v) { F.age = v; },
       echo: function (v) { return '만 ' + v + '세'; },
       val: function () { return F.age; }
+    },
+    {
+      id: 'spouseAge', kind: 'num', unit: '세', min: 20, max: 85,
+      when: function () { return F.hh !== 'single'; },
+      say: function () {
+        return '배우자(아내)는 올해 몇 살인가요?<br>배우자 연금은 배우자 나이로 따로 계산해서 합칠게요.';
+      },
+      quick: [{ l: '35세', v: 35 }, { l: '40세', v: 40 }, { l: '45세', v: 45 }, { l: '50세', v: 50 }],
+      apply: function (v) { F.spouseAge = v; },
+      echo: function (v) { return '배우자 만 ' + v + '세'; },
+      val: function () { return F.spouseAge; }
     },
     {
       id: 'living', kind: 'num', unit: '만원', min: 50, max: 3000, core: true,
@@ -760,11 +957,169 @@
     },
     {
       id: 'pension', kind: 'num', unit: '만원', min: 0, max: 1500,
-      say: function () { return '<b>국민연금·개인연금</b>은 한 달에 얼마 나올까요?<br>모르면 150만원으로 시작해 보세요.'; },
+      say: function () {
+        var who = F.hh !== 'single' ? '본인(남편) ' : '';
+        return '<b>' + who + '국민연금</b>은 한 달에 얼마 나올까요?<br>모르면 150만원으로 시작해 보세요.<br><i>개인연금저축(펀드·보험)은 다음에 따로 여쭐게요.</i>';
+      },
       quick: [{ l: '0원', v: 0 }, { l: '100만', v: 100 }, { l: '150만', v: 150 }, { l: '200만', v: 200 }],
       apply: function (v) { F.pension = v * MAN; },
       echo: function (v) { return v > 0 ? '한 달 ' + won(v * MAN) : '아직 없어요'; },
       val: function () { return F.pension / MAN; }
+    },
+    {
+      id: 'splitOn', kind: 'chips',
+      when: function () { return F.hh !== 'single'; },
+      say: function () {
+        return '배우자(아내) 연금도 <b>각각</b> 넣어 볼까요?<br>국민연금·연금저축을 배우자 것으로 따로 넣고 <b>둘을 합쳐서</b> 생활비를 채울 수 있는지 볼게요.';
+      },
+      chips: [
+        { v: true, l: '부부 각각 넣을게요', s: '남편·아내 따로' },
+        { v: false, l: '본인만 볼게요', s: '빠르게' }
+      ],
+      gloss: '아내 연금이 따로 있으면 합쳐서 계산하는 게 더 정확해요',
+      apply: function (v) { F.split = v; },
+      echo: function (v) { return v ? '배우자 연금도 각각 넣을게요' : '본인 연금만 볼게요'; },
+      val: function () { return F.split; }
+    },
+    {
+      id: 'spPension', kind: 'num', unit: '만원', min: 0, max: 1500,
+      when: function () { return F.split && F.hh !== 'single'; },
+      say: function () { return '배우자(아내) <b>국민연금</b>은 한 달에 얼마 나올까요?<br><i>모르면 100만원으로 시작해 보세요.</i>'; },
+      quick: [{ l: '0원', v: 0 }, { l: '50만', v: 50 }, { l: '100만', v: 100 }, { l: '150만', v: 150 }],
+      apply: function (v) { F.spPension = v * MAN; },
+      echo: function (v) { return v > 0 ? '배우자 한 달 ' + won(v * MAN) : '배우자는 아직 없어요'; },
+      val: function () { return F.spPension / MAN; }
+    },
+    {
+      id: 'fundOn', kind: 'chips',
+      say: function () {
+        return '📈 <b>개인연금저축펀드</b>도 갖고 계신가요?<br>연금저축펀드는 내가 고른 펀드·ETF로 굴리는 연금이에요. <b>없으면 건너뛰어도 돼요.</b>';
+      },
+      chips: [
+        { v: true, l: '갖고 있어요', s: '적립액·납입액 입력' },
+        { v: false, l: '없어요 (건너뛰기)', s: '안 물어볼게요' }
+      ],
+      gloss: '펀드는 수익률이 높은 대신 원금이 줄 수 있어요',
+      apply: function (v) { F.fundOn = v; },
+      echo: function (v) { return v ? '연금저축펀드도 있어요' : '연금저축펀드는 없어요'; },
+      val: function () { return F.fundOn; }
+    },
+    {
+      id: 'fundBal', kind: 'num', unit: '만원', min: 0, max: 100000,
+      when: function () { return F.fundOn; },
+      say: function () { return '연금저축펀드에 <b>지금 모여 있는 돈</b>은 얼마인가요?<br><i>모르면 1,000만원으로 시작해 보세요.</i>'; },
+      quick: [{ l: '아직 없어요', v: 0 }, { l: '500만', v: 500 }, { l: '1,000만', v: 1000 }, { l: '3,000만', v: 3000 }],
+      apply: function (v) { F.fundBal = v * MAN; },
+      echo: function (v) { return v > 0 ? won(v * MAN) : '아직 없어요'; },
+      val: function () { return F.fundBal / MAN; }
+    },
+    {
+      id: 'fundMonthly', kind: 'num', unit: '만원', min: 0, max: 500,
+      when: function () { return F.fundOn; },
+      say: function () { return '매달 <b>얼마씩</b> 넣고 계신가요?<br><i>지금은 안 넣는다면 0원을 골라 주세요.</i>'; },
+      quick: [{ l: '0원', v: 0 }, { l: '20만', v: 20 }, { l: '30만', v: 30 }, { l: '50만', v: 50 }],
+      apply: function (v) { F.fundMonthly = v * MAN; },
+      after: function () { return personalSay(PERSONAL.fund, personalOf(PERSONAL.fund, fCfg()), 'me', F.fundRate); },
+      echo: function (v) { return v > 0 ? '매달 ' + won(v * MAN) : '매달 안 넣어요'; },
+      val: function () { return F.fundMonthly / MAN; }
+    },
+    {
+      id: 'insOn', kind: 'chips',
+      say: function () {
+        return '🛡️ 그럼 <b>개인연금저축보험</b>은요?<br>보험사가 굴려 주는 연금이라 이율은 낮지만 <b>평생</b> 받아요. <i>없으면 건너뛰어도 돼요.</i>';
+      },
+      chips: [
+        { v: true, l: '갖고 있어요', s: '적립액·보험료 입력' },
+        { v: false, l: '없어요 (건너뛰기)', s: '안 물어볼게요' }
+      ],
+      apply: function (v) { F.insOn = v; },
+      echo: function (v) { return v ? '연금저축보험도 있어요' : '연금저축보험은 없어요'; },
+      val: function () { return F.insOn; }
+    },
+    {
+      id: 'insBal', kind: 'num', unit: '만원', min: 0, max: 100000,
+      when: function () { return F.insOn; },
+      say: function () { return '연금저축보험에 <b>지금 쌓인 돈</b>은 얼마인가요?<br><i>해지환급금 기준으로 보면 돼요. 모르면 1,000만원으로 시작해 보세요.</i>'; },
+      quick: [{ l: '아직 없어요', v: 0 }, { l: '500만', v: 500 }, { l: '1,000만', v: 1000 }, { l: '3,000만', v: 3000 }],
+      apply: function (v) { F.insBal = v * MAN; },
+      echo: function (v) { return v > 0 ? won(v * MAN) : '아직 없어요'; },
+      val: function () { return F.insBal / MAN; }
+    },
+    {
+      id: 'insMonthly', kind: 'num', unit: '만원', min: 0, max: 500,
+      when: function () { return F.insOn; },
+      say: function () { return '보험료는 <b>매달 얼마</b> 내고 계신가요?<br><i>안 내고 있다면 0원을 골라 주세요.</i>'; },
+      quick: [{ l: '0원', v: 0 }, { l: '10만', v: 10 }, { l: '20만', v: 20 }, { l: '30만', v: 30 }],
+      apply: function (v) { F.insMonthly = v * MAN; },
+      after: function () { return personalSay(PERSONAL.ins, personalOf(PERSONAL.ins, fCfg()), 'me', F.insRate); },
+      echo: function (v) { return v > 0 ? '매달 ' + won(v * MAN) : '매달 안 내요'; },
+      val: function () { return F.insMonthly / MAN; }
+    },
+    {
+      id: 'spFundOn', kind: 'chips',
+      when: function () { return F.split && F.hh !== 'single'; },
+      say: function () {
+        return '배우자(아내)는 <b>개인연금저축펀드</b>를 갖고 계신가요?<br><i>없으면 건너뛰어도 돼요.</i>';
+      },
+      chips: [
+        { v: true, l: '갖고 계셔요', s: '적립액·납입액 입력' },
+        { v: false, l: '없어요 (건너뛰기)', s: '안 물어볼게요' }
+      ],
+      apply: function (v) { F.spFundOn = v; },
+      echo: function (v) { return v ? '배우자 연금저축펀드도 있어요' : '배우자 연금저축펀드는 없어요'; },
+      val: function () { return F.spFundOn; }
+    },
+    {
+      id: 'spFundBal', kind: 'num', unit: '만원', min: 0, max: 100000,
+      when: function () { return F.split && F.hh !== 'single' && F.spFundOn; },
+      say: function () { return '배우자 연금저축펀드에 <b>지금 모여 있는 돈</b>은 얼마인가요?<br><i>모르면 1,000만원으로 시작해 보세요.</i>'; },
+      quick: [{ l: '아직 없어요', v: 0 }, { l: '500만', v: 500 }, { l: '1,000만', v: 1000 }, { l: '3,000만', v: 3000 }],
+      apply: function (v) { F.spFundBal = v * MAN; },
+      echo: function (v) { return v > 0 ? won(v * MAN) : '아직 없어요'; },
+      val: function () { return F.spFundBal / MAN; }
+    },
+    {
+      id: 'spFundMonthly', kind: 'num', unit: '만원', min: 0, max: 500,
+      when: function () { return F.split && F.hh !== 'single' && F.spFundOn; },
+      say: function () { return '배우자는 연금저축펀드에 <b>매달 얼마씩</b> 넣고 계신가요?<br><i>안 넣는다면 0원을 골라 주세요.</i>'; },
+      quick: [{ l: '0원', v: 0 }, { l: '20만', v: 20 }, { l: '30만', v: 30 }, { l: '50만', v: 50 }],
+      apply: function (v) { F.spFundMonthly = v * MAN; },
+      after: function () { return personalSay(PERSONAL.fund, personalOf(PERSONAL.fund, fCfg(), 'sp'), 'sp', F.spFundRate); },
+      echo: function (v) { return v > 0 ? '매달 ' + won(v * MAN) : '매달 안 넣어요'; },
+      val: function () { return F.spFundMonthly / MAN; }
+    },
+    {
+      id: 'spInsOn', kind: 'chips',
+      when: function () { return F.split && F.hh !== 'single'; },
+      say: function () {
+        return '배우자(아내)는 <b>개인연금저축보험</b>은요?<br><i>없으면 건너뛰어도 돼요.</i>';
+      },
+      chips: [
+        { v: true, l: '갖고 계셔요', s: '적립액·보험료 입력' },
+        { v: false, l: '없어요 (건너뛰기)', s: '안 물어볼게요' }
+      ],
+      apply: function (v) { F.spInsOn = v; },
+      echo: function (v) { return v ? '배우자 연금저축보험도 있어요' : '배우자 연금저축보험은 없어요'; },
+      val: function () { return F.spInsOn; }
+    },
+    {
+      id: 'spInsBal', kind: 'num', unit: '만원', min: 0, max: 100000,
+      when: function () { return F.split && F.hh !== 'single' && F.spInsOn; },
+      say: function () { return '배우자 연금저축보험에 <b>지금 쌓인 돈</b>은 얼마인가요?<br><i>모르면 1,000만원으로 시작해 보세요.</i>'; },
+      quick: [{ l: '아직 없어요', v: 0 }, { l: '500만', v: 500 }, { l: '1,000만', v: 1000 }, { l: '3,000만', v: 3000 }],
+      apply: function (v) { F.spInsBal = v * MAN; },
+      echo: function (v) { return v > 0 ? won(v * MAN) : '아직 없어요'; },
+      val: function () { return F.spInsBal / MAN; }
+    },
+    {
+      id: 'spInsMonthly', kind: 'num', unit: '만원', min: 0, max: 500,
+      when: function () { return F.split && F.hh !== 'single' && F.spInsOn; },
+      say: function () { return '배우자 보험료는 <b>매달 얼마</b>인가요?<br><i>안 내고 있다면 0원을 골라 주세요.</i>'; },
+      quick: [{ l: '0원', v: 0 }, { l: '10만', v: 10 }, { l: '20만', v: 20 }, { l: '30만', v: 30 }],
+      apply: function (v) { F.spInsMonthly = v * MAN; },
+      after: function () { return personalSay(PERSONAL.ins, personalOf(PERSONAL.ins, fCfg(), 'sp'), 'sp', F.spInsRate); },
+      echo: function (v) { return v > 0 ? '매달 ' + won(v * MAN) : '매달 안 내요'; },
+      val: function () { return F.spInsMonthly / MAN; }
     },
     {
       id: 'housingOn', kind: 'chips',
@@ -920,6 +1275,11 @@
     F.severance = 0;
     F.sevMode = 'lump';
     F.housingOn = false;
+    F.fundOn = false;
+    F.insOn = false;
+    F.split = false;
+    F.spFundOn = false;
+    F.spInsOn = false;
     F.retAge = defaultRetAge(F.age);
     var rec = fNeedMonthly(fCfg(), fParams(fCfg()), F.retAge);
     F.monthly = (rec.kind === 'ok' || rec.kind === 'capped') ? rec.monthly : 0;
@@ -1059,31 +1419,32 @@
   function fMsg(key, text, cls) { fMsgAt(MSG_IDS[key], FIELD_IDS[key], text, cls); }
 
   function fieldVal(key) {
-    if (key === 'age') return F.age;
-    if (key === 'houseage') return F.houseAge;
-    if (key === 'houseprice') return F.housePrice / MAN;
-    return F[key] / MAN;
+    var v = F[MODEL_OF[key]];
+    return PLAIN_KEYS[key] ? v : v / MAN;
   }
   function setField(key, v) {
-    if (key === 'age') F.age = v;
-    else if (key === 'houseage') F.houseAge = v;
-    else if (key === 'houseprice') F.housePrice = v * MAN;
-    else F[key] = v * MAN;
+    F[MODEL_OF[key]] = PLAIN_KEYS[key] ? v : v * MAN;
   }
-  function unitOf(key) { return (key === 'age' || key === 'houseage') ? '세' : '만원'; }
-  function withRo(key, text) { return text + ((key === 'age' || key === 'houseage') ? '로' : '으로'); }
+  function unitOf(key) {
+    if (key === 'age' || key === 'houseage' || key === 'fundstart' || key === 'insstart') return '세';
+    if (key === 'fundrate' || key === 'insrate') return '%';
+    return '만원';
+  }
+  function withRo(key, text) { return text + (unitOf(key) === '만원' ? '으로' : '로'); }
   function rangeText(key) {
     var cfg = LEVER[key];
     var unit = unitOf(key);
-    return fMan(cfg.min) + unit + ' ~ ' + fMan(cfg.max) + unit + ' 사이로 입력해 주세요';
+    var fmt = function (v) { return cfg.dec ? v.toFixed(1) : fMan(v); };
+    return fmt(cfg.min) + unit + ' ~ ' + fmt(cfg.max) + unit + ' 사이로 입력해 주세요';
   }
 
   function fFieldInput(el, key) {
     var cfg = LEVER[key];
-    var raw = el.value.replace(/[^0-9]/g, '');
+    var raw = cfg.dec ? el.value.replace(/[^0-9.]/g, '') : el.value.replace(/[^0-9]/g, '');
     if (raw !== el.value) el.value = raw;
     if (raw === '') { fMsg(key, ''); return; }
     var v = Number(raw);
+    if (!isFinite(v)) return;
     if (v > cfg.max) { fMsg(key, rangeText(key), 'is-error'); return; }
     if (v < cfg.min) return;
     fMsg(key, '');
@@ -1093,33 +1454,38 @@
 
   function fFieldCommit(el, key) {
     var cfg = LEVER[key];
-    var raw = el.value.replace(/[^0-9]/g, '');
+    var raw = cfg.dec ? el.value.replace(/[^0-9.]/g, '') : el.value.replace(/[^0-9]/g, '');
+    var show = function (v) { return cfg.dec ? v.toFixed(1) : fMan(v); };
     if (raw === '') {
       var back = fieldVal(key);
-      el.value = fMan(back);
-      fMsg(key, '값이 비어 있어 ' + withRo(key, fMan(back) + unitOf(key)) + ' 되돌렸어요', 'is-warn');
+      el.value = show(back);
+      fMsg(key, '값이 비어 있어 ' + withRo(key, show(back) + unitOf(key)) + ' 되돌렸어요', 'is-warn');
       fRender();
       return;
     }
     var v = Number(raw);
-    if (v < cfg.min || v > cfg.max) {
-      var fix = clamp(v, cfg.min, cfg.max);
-      el.value = fMan(fix);
+    if (!isFinite(v) || v < cfg.min || v > cfg.max) {
+      var fix = clamp(isFinite(v) ? v : cfg.min, cfg.min, cfg.max);
+      el.value = show(fix);
       setField(key, fix);
-      fMsg(key, '범위를 벗어나 ' + withRo(key, fMan(fix) + unitOf(key)) + ' 맞췄어요', 'is-warn');
+      fMsg(key, '범위를 벗어나 ' + withRo(key, show(fix) + unitOf(key)) + ' 맞췄어요', 'is-warn');
       fRender();
       return;
     }
-    el.value = fMan(v);
+    el.value = show(v);
     setField(key, v);
     fMsg(key, '');
     fRender();
   }
 
   function fSyncQuick(c, p) {
+    var couple = c.hh !== 'single';
     FIELD_ORDER.forEach(function (key) {
       var el = document.getElementById(FIELD_IDS[key]);
-      if (el && document.activeElement !== el) el.value = fMan(fieldVal(key));
+      if (el && document.activeElement !== el) {
+        var fv = fieldVal(key);
+        el.value = LEVER[key].dec ? fv.toFixed(1) : fMan(fv);
+      }
     });
 
     $$('#f-modes button').forEach(function (b) {
@@ -1158,14 +1524,54 @@
         (capped ? ' · <b>12억 초과분은 12억으로 계산</b>' : '') +
         '<br>부부 합산 공시가격 12억 이하만 가입할 수 있어요 (HF ' + HF.asOf + ')';
     }
+
+    /* 부부 — 배우자 나이·나이 입력 구역·각각 입력 토글 */
+    var couple = c.hh !== 'single';
+    var spageWrap = $('#f-spage-wrap');
+    if (spageWrap) spageWrap.hidden = !couple;
+    var splitSec = $('#f-split-sec');
+    if (splitSec) splitSec.hidden = !couple;
+    var penLbl = $('#f-pension-lbl');
+    if (penLbl) penLbl.textContent = (couple && c.split) ? '본인 국민연금' : '국민연금';
+    var spToggle = $('#f-split');
+    if (spToggle) {
+      spToggle.classList.toggle('is-on', !!c.split);
+      spToggle.setAttribute('aria-checked', c.split ? 'true' : 'false');
+      $('#f-split-state').textContent = c.split ? '켜짐' : '꺼짐';
+      $('#f-sp-body').hidden = !(c.split && couple);
+    }
+
+    /* 개인연금저축 — 본인·배우자 펀드/보험 토글 + 예상 월 수령액 */
+    [['fund', c.fundOn, p.me.fund], ['ins', c.insOn, p.me.ins],
+      ['spfund', c.spFundOn, p.sp ? p.sp.fund : null], ['spins', c.spInsOn, p.sp ? p.sp.ins : null]
+    ].forEach(function (row) {
+      var prod = PERSONAL[{ fund: 'fund', ins: 'ins', spfund: 'fund', spins: 'ins' }[row[0]]];
+      var on = row[1];
+      var res = row[2];
+      var tg = $('#f-' + row[0]);
+      if (!tg) return;
+      tg.classList.toggle('is-on', on);
+      tg.setAttribute('aria-checked', on ? 'true' : 'false');
+      $('#f-' + row[0] + '-state').textContent = on ? '켜짐' : '꺼짐';
+      $('#f-' + row[0] + '-body').hidden = !on;
+      if (!on || !res) return;
+      var period = prod.payoutYears > 0 ? prod.payoutYears + '년 동안' : '평생';
+      var box = $('#f-' + row[0] + '-calc');
+      box.innerHTML =
+        '만 ' + res.start + '세부터 ' + period + ' <b>매달 ' + won(res.monthly) + '</b> 받아요 (세전)' +
+        '<span class="pcalc-sub">연금 받을 때 내는 세금 ' + res.tax + '%를 빼면 약 ' + won(res.net) + ' · ' +
+        '은퇴할 때 적립금 약 ' + wonK(res.pot) + '<br>' + prod.note + ' · ' + prod.tag + '</span>';
+    });
   }
 
   function fCover(c, p) {
     var total = Math.max(c.living, 1);
     var segs = [
-      { label: '국민·개인연금', v: p.pensionBase, color: '#3182F6' },
+      { label: '국민연금', v: p.pensionBase, color: '#3182F6' },
+      { label: '연금저축펀드', v: p.fund ? p.fund.monthly : 0, color: '#12B886' },
+      { label: '연금저축보험', v: p.ins ? p.ins.monthly : 0, color: '#845EF7' },
       { label: '주택연금', v: p.housingMonthly, color: '#00C2A8' },
-      { label: '퇴직금', v: p.sevMonthly, color: '#7C5CFF' },
+      { label: '퇴직금', v: p.sevMonthly, color: '#F06595' },
       { label: '모아 둔 돈', v: p.need, color: '#FFB020' }
     ].filter(function (s) { return s.v > 0; });
     if (!segs.length) segs = [{ label: '생활비', v: total, color: '#E5E8EB' }];
@@ -1213,21 +1619,24 @@
         '<span>한 달 연금 ' + won(p.pension) + ' ≥ 생활비 ' + won(c.living) + ' · 모아 둔 돈은 여유분이에요</span>';
     } else if (p.pension > 0) {
       var parts = [];
-      if (p.pensionBase > 0) parts.push('연금 ' + won(p.pensionBase));
+      if (p.pensionBase > 0) parts.push('국민연금 ' + won(p.pensionBase));
+      if (p.fund && p.fund.monthly > 0) parts.push('연금저축펀드 ' + won(p.fund.monthly));
+      if (p.ins && p.ins.monthly > 0) parts.push('연금저축보험 ' + won(p.ins.monthly));
       if (p.housingMonthly > 0) parts.push('주택연금 ' + won(p.housingMonthly));
       if (p.sevMonthly > 0) parts.push('퇴직금 ' + won(p.sevMonthly));
       badge.innerHTML = '<b>생활비의 ' + pctText(coverPct) + '%를 연금이 채워요</b>' +
         '<span>한 달 생활비 ' + won(c.living) + ' − (' + parts.join(' + ') + ') = ' + won(p.need) + ' 부족</span>';
     } else {
       badge.innerHTML = '<b>연금을 넣으면 필요한 돈이 줄어요</b>' +
-        '<span>국민·개인연금·퇴직금·주택연금을 넣어 보세요</span>';
+        '<span>국민연금·연금저축(펀드·보험)·퇴직금·주택연금을 넣어 보세요</span>';
     }
 
     fCover(c, p);
 
     /* 목표 금액이 어떤 조건에서 나온 숫자인지 */
-    $('#f-hero-ctx').textContent = hhOf(c.hh).name + ' · 만 ' + c.age + '세 · 한 달 생활비 ' + won(c.living) +
-      ' · ' + modeOf(c.mode).name;
+    $('#f-hero-ctx').textContent = hhOf(c.hh).name + ' · ' +
+      (c.hh !== 'single' ? ('본인 만 ' + c.age + '세 · 배우자 만 ' + c.spouseAge + '세') : ('만 ' + c.age + '세')) +
+      ' · 한 달 생활비 ' + won(c.living) + ' · ' + modeOf(c.mode).name;
 
     var nominalNote = (c.infl && reach && months > 0)
       ? ' · 은퇴할 때 실제 금액 ' + wonK(p.target * Math.pow(1 + INFL, months / 12))
@@ -1801,6 +2210,24 @@
       toast(F.housingOn
         ? '주택연금 월 ' + won(fParams(fCfg()).housingMonthly) + '을 반영했어요'
         : '주택연금을 계산에서 뺐어요');
+      return;
+    }
+    var pt = e.target.closest('#f-fund, #f-ins, #f-spfund, #f-spins, #f-split');
+    if (pt) {
+      var PKEY = { 'f-fund': 'fundOn', 'f-ins': 'insOn', 'f-spfund': 'spFundOn', 'f-spins': 'spInsOn', 'f-split': 'split' };
+      var PNAME = { 'f-fund': '연금저축펀드', 'f-ins': '연금저축보험', 'f-spfund': '배우자 연금저축펀드', 'f-spins': '배우자 연금저축보험', 'f-split': '부부 각각 입력' };
+      var onKey = PKEY[pt.id];
+      F[onKey] = !F[onKey];
+      fRender();
+      var pp = fParams(fCfg());
+      var pres = null;
+      if (pt.id === 'f-fund') pres = pp.me.fund;
+      else if (pt.id === 'f-ins') pres = pp.me.ins;
+      else if (pt.id === 'f-spfund') pres = pp.sp ? pp.sp.fund : null;
+      else if (pt.id === 'f-spins') pres = pp.sp ? pp.sp.ins : null;
+      toast(F[onKey]
+        ? (pres ? PNAME[pt.id] + ' 월 ' + won(pres.monthly) + '을 반영했어요' : PNAME[pt.id] + '을 켰어요')
+        : PNAME[pt.id] + '을 계산에서 뺐어요');
       return;
     }
     if (e.target.closest('#f-quick-fold')) {
